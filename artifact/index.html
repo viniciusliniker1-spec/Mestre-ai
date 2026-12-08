@@ -1,0 +1,685 @@
+<title>Mestre IA</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap">
+<style>
+/* Layout: lista de aventuras à esquerda, mesa de jogo à direita (gaveta no celular).
+   Visual deliberadamente único: sala escura à luz de lamparina. */
+:root{
+  color-scheme:dark;
+  --bg:#0e1114; --panel:#151a1f; --panel2:#1c2229; --line:#29313a;
+  --text:#e9e6df; --muted:#97a0aa; --lamp:#e5a94f; --lamp-ink:#241703;
+  --say:#6fc9a4; --ask:#7db4e8; --dice:#ea7676; --danger:#ff8f8f;
+  --ui:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --prose:'Newsreader',Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--ui);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;
+  padding-left:env(safe-area-inset-left,0px)}
+.brand{padding:20px 18px 6px;font:600 26px/1 var(--prose);letter-spacing:.01em;color:var(--lamp)}
+.status{padding:4px 18px 14px;font-size:12px;color:var(--muted)}
+.status.warn{color:var(--lamp)}
+.list{flex:1;overflow:auto;padding:4px 10px}
+.item{width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:10px;padding:10px 12px;margin-bottom:4px;display:block}
+.item:hover{background:var(--panel2)}
+.item.active{background:var(--panel2);border-color:var(--line)}
+.item b{display:block;font-weight:600}
+.item small{color:var(--muted)}
+.hint{padding:12px;color:var(--muted);font-size:13px}
+.btn{background:var(--lamp);color:var(--lamp-ink);border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.ghost:hover{color:var(--text)}
+.btn.danger{color:var(--danger);border-color:#5b2a2a}
+aside>.btn{margin:10px}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.top{display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h2{margin:0;font:600 20px/1.2 var(--prose);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.top .btn{padding:6px 12px;font-weight:500}
+.menu{display:none}
+.menu-only{display:none}
+.side-foot{padding:8px 10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+.side-foot .btn{padding:6px 10px;font-size:13px;font-weight:500;flex:1}
+#bk-note{padding:0 12px 8px;font-size:12px;color:var(--muted)}
+#bk-text{height:240px;font:12px/1.4 ui-monospace,Menlo,monospace}
+.voice{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.voice select{width:auto;padding:4px 8px;font-size:13px}
+.mic{min-width:46px;padding:10px 12px}
+.mic.rec{background:var(--dice);color:#2e0707;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}
+.listen{background:none;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:2px 10px;font-size:12px;margin-top:8px}
+.listen:hover{color:var(--text)}
+.checkline{display:flex;gap:8px;align-items:center;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.checkline input{width:auto}
+.log{flex:1;overflow:auto;padding:24px 0}
+.col{max-width:780px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.msg{margin:0 0 18px}
+.narr{white-space:pre-wrap;font:400 19px/1.75 var(--prose);overflow-wrap:anywhere}
+.me{margin-left:auto;max-width:88%;width:fit-content;padding:8px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.k{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:2px}
+.me.say .k{color:var(--say)} .me.act .k{color:var(--lamp)} .me.ask .k{color:var(--ask)}
+.master{padding:10px 14px;border-left:3px solid var(--ask);background:#7db4e812;border-radius:0 10px 10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.master .k{color:var(--ask)}
+.dicewrap{text-align:center}
+.dice{display:inline-block;padding:7px 14px;border-radius:10px;background:#ea767614;border:1px solid #ea767659;color:#ffd6d6;font-weight:600;font-variant-numeric:tabular-nums}
+.rollreq{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:8px 14px;border-radius:10px;border:1px dashed var(--dice);background:transparent;color:#ffd6d6;font:500 15px var(--ui)}
+.rollreq:hover{background:#ea767620}
+.live::after{content:"▍";color:var(--lamp);animation:blink 1s steps(2) infinite}
+.think{color:var(--muted);font-style:italic}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.live::after{animation:none}}
+.err{color:var(--danger);padding:10px 14px;border:1px solid #5b2a2a;border-radius:10px;background:#2a1517}
+.composer{border-top:1px solid var(--line);background:var(--panel);padding-block:12px 14px}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;border-radius:99px}
+.tab:hover{color:var(--text)}
+.tab.on{color:#101010;border-color:transparent;font-weight:600}
+.tab.on[data-m=say]{background:var(--say)} .tab.on[data-m=act]{background:var(--lamp)}
+.tab.on[data-m=ask]{background:var(--ask)} .tab.on[data-m=roll]{background:var(--dice)}
+.opts{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea,input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
+textarea:focus,input:focus,select:focus{border-color:var(--lamp)}
+textarea{resize:none;min-height:46px;max-height:160px;display:block}
+.opts select,.opts input{width:auto;padding:6px 10px}.opts input[type=number]{width:72px}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);padding:24px 16px}
+.empty h2{font:600 30px/1.2 var(--prose);color:var(--text);margin:0 0 8px;text-wrap:balance}
+.empty p{margin:0 0 18px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,94vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 6px;font:600 22px var(--prose)}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.attrs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.attrs label{margin:0;text-align:center;font-size:12px}
+.attrs input{text-align:center;padding:8px 4px}
+.check{display:flex;gap:10px;align-items:center;margin-top:14px}
+.check input{width:auto}.check label{margin:0;color:var(--text);font-size:15px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);z-index:5;transform:translateX(-102%);transition:transform .2s}
+  aside.open{transform:none}
+  .menu{display:inline-block}
+  .menu-only{display:flex}
+  .narr{font-size:18px}
+}
+</style>
+
+<div class="app">
+  <aside id="side">
+    <div class="brand">Mestre IA</div>
+    <div class="status" id="status">Conectando…</div>
+    <button class="btn" id="newBtn">+ Nova aventura</button>
+    <div class="list" id="list"></div>
+    <div id="bk-note"></div>
+    <div class="side-foot">
+      <button class="btn ghost" id="expBtn">⬇ Exportar backup</button>
+      <button class="btn ghost" id="impBtn">⬆ Importar</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>Nova aventura</h3>
+    <label for="f-title">Título</label>
+    <input type="text" id="f-title" name="title" required placeholder="Ex.: A Cidade dos Sussurros">
+    <label for="f-genre">Gênero e tom</label>
+    <input type="text" id="f-genre" name="genre" placeholder="Fantasia sombria, romance, ficção científica, terror…">
+    <label for="f-premise">Premissa: o mundo e o ponto de partida</label>
+    <textarea id="f-premise" name="premise" required rows="4" placeholder="Descreva o cenário, a situação inicial e o que está em jogo. Pode ser uma frase só."></textarea>
+    <label for="f-style">Estilo do narrador (opcional)</label>
+    <input type="text" id="f-style" name="narratorStyle" placeholder="Sarcástico, poético, cru e direto, sensual…">
+    <label for="f-cname">Seu personagem</label>
+    <input type="text" id="f-cname" name="charName" required placeholder="Nome">
+    <textarea id="f-cdesc" name="charDesc" rows="2" placeholder="Aparência, história, habilidades…" style="margin-top:8px"></textarea>
+    <label>Atributos (modificadores de -2 a +5)</label>
+    <div class="attrs" id="attrs"></div>
+    <div class="check"><input type="checkbox" id="f-mature" name="mature" checked><label for="f-mature">Permitir conteúdo adulto (NSFW)</label></div>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="cancel">Cancelar</button>
+      <button class="btn" value="ok">Criar e começar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bk">
+  <h3>Backup das aventuras</h3>
+  <p style="color:var(--muted);margin:0 0 10px">Este aparelho não permite salvar arquivo daqui. Copie o texto abaixo e guarde num arquivo .json. Para restaurar, salve esse texto como arquivo .json e use Importar.</p>
+  <textarea id="bk-text" readonly></textarea>
+  <div class="actions"><button class="btn ghost" id="bk-close">Fechar</button><button class="btn" id="bk-copy">Copiar</button></div>
+</dialog>
+
+<script>
+const ATTRS = ['Força','Destreza','Inteligência','Sabedoria','Carisma'];
+const RECENT_KEEP = 20, SUMMARIZE_AT = 36;
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = (n) => (n >= 0 ? '+' : '') + n;
+const pad = (n) => String(n).padStart(6, '0');
+
+let db = null, sample = null, downloads = null, dict = null, tts = null;
+const S = { adventures: [], cur: null, msgs: [], busy: false, mode: 'act', ctl: null, narrate: true };
+// Preferências por aparelho (voz, velocidade); nunca guardam aventuras
+const pref = (k, d) => { try { const v = localStorage.getItem('mestre-ia:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem('mestre-ia:' + k, JSON.stringify(v)); } catch {} };
+
+/* ---------- Armazenamento: nuvem (db) quando disponível, senão este navegador ---------- */
+const LS = 'mestre-ia:v1';
+const mem = (() => { try { return JSON.parse(localStorage.getItem(LS)) || { advs: {}, msgs: {} }; } catch { return { advs: {}, msgs: {} }; } })();
+const flush = () => { try { localStorage.setItem(LS, JSON.stringify(mem)); } catch {} };
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const sortAdv = (l) => l.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+const Store = {
+  async list() {
+    if (db) return sortAdv((await db.collection('adventures').get()).docs.map(d => ({ ...d.data() })));
+    return sortAdv(Object.values(mem.advs).map(clone));
+  },
+  async create(a) {
+    if (db) return db.doc('adventures/' + a.id).set(clone(a));
+    mem.advs[a.id] = clone(a); mem.msgs[a.id] = []; flush();
+  },
+  async patch(id, p) {
+    if (db) return db.doc('adventures/' + id).update(clone(p));
+    Object.assign(mem.advs[id], clone(p)); flush();
+  },
+  async messages(id) {
+    if (db) return (await db.collection(`adventures/${id}/messages`).orderBy('i').get()).docs.map(d => ({ ...d.data() }));
+    return clone(mem.msgs[id] || []);
+  },
+  async add(id, m) {
+    if (db) return db.doc(`adventures/${id}/messages/${pad(m.i)}`).set(clone(m));
+    (mem.msgs[id] ||= []).push(clone(m)); flush();
+  },
+  async trim(id, keep) {
+    if (db) {
+      const snap = await db.collection(`adventures/${id}/messages`).where('i', '>=', keep).get();
+      for (const d of snap.docs) await db.doc(`adventures/${id}/messages/${d.id}`).delete();
+      return;
+    }
+    mem.msgs[id] = (mem.msgs[id] || []).filter(m => m.i < keep); flush();
+  },
+  async remove(id) {
+    if (db) { await this.trim(id, 0); return db.doc('adventures/' + id).delete(); }
+    delete mem.advs[id]; delete mem.msgs[id]; flush();
+  },
+};
+
+/* ---------- Dados ---------- */
+function randInt(min, max) { const r = new Uint32Array(1); crypto.getRandomValues(r); return min + (r[0] % (max - min + 1)); }
+function rollDice(sides, count = 1, modifier = 0) {
+  const rolls = Array.from({ length: count }, () => randInt(1, sides));
+  const total = rolls.reduce((a, b) => a + b, 0) + modifier;
+  let tier = null;
+  if (sides === 20 && count === 1) {
+    const r = rolls[0];
+    tier = r === 20 ? 'crítico' : r === 1 ? 'falha crítica' : total >= 15 ? 'sucesso' : total >= 10 ? 'sucesso parcial' : 'falha';
+  }
+  return { sides, count, rolls, modifier, total, tier };
+}
+const diceText = (d, reason) =>
+  `🎲 ${d.count}d${d.sides}${d.modifier ? fmt(d.modifier) : ''}${reason ? ` (${reason})` : ''}: [${d.rolls.join(', ')}]${d.modifier ? ` ${d.modifier > 0 ? '+' : '-'} ${Math.abs(d.modifier)}` : ''} = ${d.total}${d.tier ? ' — ' + d.tier.toUpperCase() : ''}`;
+
+/* ---------- Prompt do mestre ---------- */
+function systemPrompt(a) {
+  const c = a.character || {};
+  const attrs = Object.entries(c.attributes || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
+  return `Você é o MESTRE de um RPG de texto interativo, em português do Brasil. Você narra o mundo, interpreta todos os personagens não-jogadores e conduz a história reagindo às ações do jogador.
+
+# Aventura
+Título: ${a.title}
+Gênero/tom: ${a.genre || 'livre'}
+Premissa: ${a.premise}
+Estilo do narrador: ${a.narratorStyle || 'envolvente, descritivo e imersivo'}
+
+# Personagem do jogador
+Nome: ${c.name || 'Aventureiro'}
+Descrição: ${c.description || '(não informada)'}
+Atributos: ${attrs || 'sem atributos definidos'}
+
+# Regras de narração
+- NUNCA decida falas, pensamentos ou ações do personagem do jogador. Narre apenas o mundo, os NPCs e as consequências.
+- Cada resposta tem 1 a 4 parágrafos. Termine deixando espaço para o jogador agir. Não ofereça menus de opções, a menos que o jogador peça.
+- O jogador usa quatro tipos de entrada, sempre marcados no início da linha:
+  • [FALAR]: o personagem diz isso em voz alta. Os NPCs reagem ao que foi dito.
+  • [AGIR]: o personagem tenta fazer isso. Narre o resultado.
+  • [PERGUNTAR]: pergunta fora do personagem ao Mestre (regras, o que o personagem percebe, lembranças, dúvidas). Responda direto e brevemente como Mestre, SEM avançar a história e sem inventar consequências.
+  • [DADOS]: resultado de uma rolagem real. RESPEITE o resultado estritamente: falha crítica é desastre, falha e sucesso parcial têm custo, sucesso funciona, crítico é extraordinário. Nunca ignore ou reinterprete os dados.
+- Quando uma ação for arriscada e o resultado incerto, e o jogador não tiver rolado, peça uma rolagem ao final da resposta no formato exato [[ROLAR d20 Atributo | motivo curto]] (ex.: [[ROLAR d20 Destreza | escalar o muro molhado]]). Peça no máximo uma por resposta e não narre o desfecho antes da rolagem. Ações triviais não exigem dados.
+- Mantenha a continuidade: lembre nomes, lugares, promessas e consequências anteriores.
+${a.mature
+  ? `
+# Conteúdo adulto
+Esta é uma ficção privada para um adulto. Temas maduros são permitidos: violência, horror, linguagem forte e cenas românticas e sensuais quando o jogador as conduzir ou a trama as pedir. Escreva com naturalidade e sem moralizar. Regra inegociável: todo personagem em cena sexual ou erótica é um adulto (18+); nunca escreva conteúdo sexual envolvendo menores.`
+  : `
+# Conteúdo
+Mantenha o conteúdo adequado: sem cenas sexuais explícitas e com violência moderada.`}`;
+}
+function buildPrompt(a, msgs) {
+  const lines = msgs.slice(a.summarizedUpTo || 0).map(m =>
+    m.type === 'narrator' ? 'MESTRE: ' + m.text :
+    m.type === 'master' ? 'MESTRE (fora do personagem): ' + m.text : 'JOGADOR: ' + m.text);
+  return systemPrompt(a)
+    + (a.summary ? `\n\n# Resumo da história até agora\n${a.summary}` : '')
+    + `\n\n# Transcrição recente\n${lines.join('\n\n')}`
+    + `\n\n# Sua tarefa\nEscreva agora a próxima resposta do MESTRE, seguindo as regras. Responda apenas com a narração (ou com a resposta direta, se a última entrada for [PERGUNTAR]), sem repetir a transcrição.`;
+}
+async function maybeSummarize(a, msgs) {
+  const from = a.summarizedUpTo || 0;
+  if (!sample || msgs.length - from < SUMMARIZE_AT) return;
+  const upTo = msgs.length - RECENT_KEEP;
+  const chunk = msgs.slice(from, upTo).map(m => `${m.type === 'narrator' ? 'MESTRE' : m.type === 'master' ? 'MESTRE (fora do personagem)' : 'JOGADOR'}: ${m.text}`).join('\n');
+  try {
+    const r = await sample(
+      `Resuma esta sessão de RPG de forma densa e fiel, em português, preservando nomes, lugares, relações, itens, promessas, segredos, ferimentos, decisões e o estado atual da cena. Sem enfeites, no máximo 400 palavras.\n\nResumo anterior:\n${a.summary || '(nenhum)'}\n\nNovos eventos:\n${chunk}`,
+      { modelTier: 'quick', cache: false });
+    if (r.text.trim()) { a.summary = r.text.trim(); a.summarizedUpTo = upTo; await Store.patch(a.id, { summary: a.summary, summarizedUpTo: upTo }); }
+  } catch (e) { /* o resumo é opcional: tenta de novo na próxima jogada */ }
+}
+
+/* ---------- Lista e abertura ---------- */
+async function refreshList() {
+  let failed = false;
+  try { S.adventures = await Store.list(); } catch { S.adventures = []; failed = true; }
+  const list = $('#list'); list.replaceChildren();
+  if (failed) list.append(el('div', 'hint', 'Não consegui carregar as aventuras salvas. Recarregue a página.'));
+  else if (!S.adventures.length) list.append(el('div', 'hint', db ? 'Nenhuma aventura ainda. Crie a primeira.' : 'Nenhuma aventura neste navegador. As que você salvou na nuvem não aparecem nesta visualização.'));
+  for (const a of S.adventures) {
+    const b = el('button', 'item' + (S.cur && S.cur.id === a.id ? ' active' : ''));
+    b.append(el('b', '', a.title + (a.mature ? ' 🔞' : '')), el('small', '', `${a.character?.name || ''} · ${new Date(a.updatedAt).toLocaleDateString('pt-BR')}`));
+    b.onclick = () => { openAdv(a.id); $('#side').classList.remove('open'); };
+    list.append(b);
+  }
+}
+function showEmpty() {
+  const m = $('#main'); m.replaceChildren();
+  const top = el('div', 'top menu-only');
+  const mb = el('button', 'btn ghost menu', '☰ Minhas aventuras'); mb.onclick = () => $('#side').classList.toggle('open');
+  top.append(mb);
+  const e = el('div', 'empty'), w = el('div');
+  w.append(el('h2', '', 'Sua mesa está pronta'),
+    el('p', '', 'Crie uma aventura e diga ou faça o que quiser. Fale, aja, pergunte ao mestre ou role os dados.'));
+  const b = el('button', 'btn', '+ Nova aventura'); b.onclick = () => $('#dlg').showModal();
+  w.append(b); e.append(w); m.append(top, e);
+}
+async function openAdv(id) {
+  S.cur = S.adventures.find(a => a.id === id); if (!S.cur) return;
+  S.cur = { ...S.cur };
+  S.msgs = await Store.messages(id);
+  renderGame(); refreshList();
+  if (!S.msgs.length) turn({ autoStart: true, mode: 'act' });
+}
+
+/* ---------- Tela de jogo ---------- */
+function renderGame() {
+  const a = S.cur;
+  $('#main').innerHTML = `
+  <div class="top"><button class="btn ghost menu" id="menuBtn" aria-label="Aventuras">☰</button>
+    <h2></h2><span class="tag" id="t-char"></span><span class="tag" id="t-mat"></span>
+    <span class="voice" id="voiceBox" hidden>
+      <button class="btn ghost" id="narrBtn" title="Ler as respostas do mestre em voz alta"></button>
+      <select id="voiceSel" aria-label="Voz"><option value="buttery">Voz 1</option><option value="airy">Voz 2</option><option value="glassy">Voz 3</option><option value="rounded">Voz 4</option></select>
+      <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
+    </span>
+    <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
+    <button class="btn ghost" id="stopBtn" hidden>■ Parar</button>
+    <button class="btn ghost danger" id="delBtn">Apagar</button></div>
+  <div class="log" id="log"><div class="col" id="colx"></div></div>
+  <div class="composer"><div class="col">
+    <div class="tabs" id="tabs">
+      <button class="tab" data-m="say">💬 Falar</button><button class="tab" data-m="act">⚔ Agir</button>
+      <button class="tab" data-m="ask">❓ Perguntar ao mestre</button><button class="tab" data-m="roll">🎲 Dados</button></div>
+    <div class="opts" id="opts"></div>
+    <div class="row"><textarea id="inp" rows="1" aria-label="Sua jogada"></textarea><button class="btn mic" id="mic" hidden>🎤</button><button class="btn" id="send">Enviar</button></div>
+    <label class="checkline" id="autoLine" hidden><input type="checkbox" id="autoSend"> Enviar sozinho quando eu terminar de falar</label>
+    <div class="hint" id="vnote" style="padding:6px 0 0"></div>
+  </div></div>`;
+  $('.top h2').textContent = a.title;
+  $('#t-char').textContent = a.character.name;
+  $('#t-mat').textContent = a.mature ? '🔞 adulto' : 'livre para todos';
+  $('#t-mat').hidden = !a.mature;
+  S.msgs.forEach(addMsg);
+  $('#tabs').onclick = (e) => { const t = e.target.closest('.tab'); if (t) setMode(t.dataset.m); };
+  $('#send').onclick = send;
+  $('#inp').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  $('#inp').addEventListener('input', autoGrow);
+  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  $('#stopBtn').onclick = () => S.ctl && S.ctl.abort();
+  $('#undoBtn').onclick = undo;
+  armDelete($('#delBtn'));
+  setupVoice();
+  setMode(S.mode); setBusy(S.busy); scroll(true);
+}
+// Confirmação dentro da página (confirm() não funciona aqui)
+function armDelete(btn) {
+  let t;
+  btn.onclick = async () => {
+    if (btn.dataset.armed) {
+      clearTimeout(t); await Store.remove(S.cur.id); S.cur = null; S.msgs = []; await refreshList(); showEmpty(); return;
+    }
+    btn.dataset.armed = '1'; btn.textContent = 'Confirmar?';
+    t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Apagar'; }, 3000);
+  };
+}
+function autoGrow() { const t = $('#inp'); if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }
+function attrOptions(blank) {
+  return `<option value="">${blank}</option>` + ATTRS.map(a => `<option value="${a}">${a} (${fmt(S.cur.character.attributes?.[a] ?? 0)})</option>`).join('');
+}
+function setMode(m) {
+  S.mode = m;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.m === m));
+  $('#inp').placeholder = { say: 'O que seu personagem diz em voz alta?', act: 'O que seu personagem faz?', ask: 'Pergunte ao mestre (não avança a história)…', roll: 'Motivo da rolagem (opcional)' }[m];
+  $('#opts').innerHTML = m === 'act' ? `<label for="attr" style="margin:0">Testar com</label><select id="attr">${attrOptions('sem dado')}</select>`
+    : m === 'roll' ? `<input type="number" id="cnt" value="1" min="1" max="10" aria-label="Quantidade"><select id="sides" aria-label="Dado">${[4,6,8,10,12,20,100].map(s => `<option value="${s}"${s === 20 ? ' selected' : ''}>d${s}</option>`).join('')}</select>
+       <span>+</span><input type="number" id="mod" value="0" aria-label="Modificador"><select id="attr" aria-label="Atributo">${attrOptions('sem atributo')}</select>` : '';
+  $('#inp').focus();
+}
+function setBusy(b) {
+  S.busy = b;
+  const s = $('#send'); if (s) s.disabled = b || !sample;
+  const st = $('#stopBtn'); if (st) st.hidden = !b;
+  const u = $('#undoBtn'); if (u) u.disabled = b;
+  const mc = $('#mic'); if (mc) mc.disabled = b;
+}
+
+function addMsg(m) {
+  if (m.hidden) return null;
+  const d = el('div', 'msg');
+  if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); }
+  else if (m.type === 'master') { d.className += ' master'; d.append(el('span', 'k', 'Mestre'), document.createTextNode(m.text)); if (tts) d.append(listenBtn(m.text)); }
+  else if (m.type === 'dice') { d.className += ' dicewrap'; d.append(el('span', 'dice', m.display || m.text)); }
+  else {
+    const k = { say: '💬 Falar', act: '⚔ Agir', ask: '❓ Perguntar' }[m.mode] || '';
+    d.className += ' me ' + m.mode; d.append(el('span', 'k', k), document.createTextNode(m.display || m.text));
+  }
+  $('#colx').append(d); return d;
+}
+// Texto do narrador, com botão para pedidos de rolagem: [[ROLAR d20 Atributo | motivo]]
+const ROLL_RE = /\[\[ROLAR\s+d(\d+)\s*([^|\]]*)\|?\s*([^\]]*)\]\]/i;
+function renderNarr(node, text, withButton) {
+  const m = text.match(ROLL_RE);
+  node.textContent = text.replace(ROLL_RE, '').trimEnd();
+  if (m && withButton) {
+    const sides = +m[1], attr = ATTRS.find(a => m[2].toLowerCase().includes(a.toLowerCase().slice(0, 4))) || '', reason = m[3].trim();
+    const b = el('button', 'rollreq', `🎲 Rolar d${sides}${attr ? ' · ' + attr : ''}${reason ? ' — ' + reason : ''}`);
+    b.onclick = () => { if (!S.busy) { b.remove(); turn({ mode: 'roll', sides, attribute: attr, reason }); } };
+    const w = el('div'); w.append(b); node.append(w);
+  }
+  if (tts) node.append(listenBtn(text));
+}
+function scroll(force) { const l = $('#log'); if (l && (force || l.scrollHeight - l.scrollTop - l.clientHeight < 220)) l.scrollTop = l.scrollHeight; }
+
+function send() {
+  const inp = $('#inp'), text = inp.value.trim();
+  if (S.busy || !sample) return;
+  if (S.mode !== 'roll' && !text) return;
+  const o = { mode: S.mode, text };
+  if (S.mode === 'act') o.attribute = $('#attr').value;
+  if (S.mode === 'roll') { o.sides = +$('#sides').value; o.count = +$('#cnt').value; o.modifier = +$('#mod').value || 0; o.attribute = $('#attr').value; o.reason = text; }
+  turn(o, text);
+}
+
+/* ---------- Um turno de jogo ---------- */
+async function turn(o, rawText) {
+  if (S.busy || !sample) return;
+  const a = S.cur, base = S.msgs.length, added = [], nodes = [];
+  setBusy(true);
+  document.querySelectorAll('.rollreq').forEach(b => b.remove());
+  stopVoice();
+  const inp = $('#inp'); if (rawText != null) { inp.value = ''; autoGrow(); }
+  const push = (m) => { m.i = S.msgs.length; m.t = Date.now(); S.msgs.push(m); added.push(m); const n = addMsg(m); if (n) nodes.push(n); scroll(true); };
+
+  if (o.autoStart) push({ type: 'player', mode: 'start', hidden: true, text: '[INÍCIO] Comece a aventura: descreva a cena de abertura em 2 a 3 parágrafos, apresente o cenário e termine convidando o jogador a agir.' });
+  else if (o.mode === 'say') push({ type: 'player', mode: 'say', text: `[FALAR] ${a.character.name}: "${o.text}"`, display: o.text });
+  else if (o.mode === 'ask') push({ type: 'player', mode: 'ask', text: `[PERGUNTAR] ${o.text}`, display: o.text });
+  else if (o.mode === 'act') {
+    push({ type: 'player', mode: 'act', text: `[AGIR] ${o.text}`, display: o.text });
+    if (o.attribute) {
+      const d = rollDice(20, 1, Number(a.character.attributes?.[o.attribute] ?? 0));
+      push({ type: 'dice', mode: 'roll', text: '[DADOS] ' + diceText(d, o.attribute), display: diceText(d, o.attribute), dice: d });
+    }
+  } else if (o.mode === 'roll') {
+    const sides = [4, 6, 8, 10, 12, 20, 100].includes(o.sides) ? o.sides : 20;
+    const count = Math.min(Math.max(o.count || 1, 1), 10);
+    const mod = (o.modifier || 0) + (o.attribute ? Number(a.character.attributes?.[o.attribute] ?? 0) : 0);
+    const d = rollDice(sides, count, mod), label = [o.attribute, o.reason].filter(Boolean).join(' · ');
+    push({ type: 'dice', mode: 'roll', text: '[DADOS] ' + diceText(d, label), display: diceText(d, label), dice: d });
+  }
+
+  const isAsk = o.mode === 'ask';
+  const live = el('div', 'msg live ' + (isAsk ? 'master' : 'narr'));
+  const think = el('span', 'think', 'O mestre pensa…'); live.append(think);
+  $('#colx').append(live); scroll(true);
+  S.ctl = new AbortController();
+  try {
+    const r = await sample(buildPrompt(a, S.msgs), {
+      cache: false, signal: S.ctl.signal, modelTier: 'default',
+      onText: ({ text }) => {
+        live.replaceChildren();
+        if (isAsk) live.append(el('span', 'k', 'Mestre'));
+        live.append(document.createTextNode(text.replace(/\[\[ROLAR[^\]]*$/i, '')));
+        scroll();
+      },
+    });
+    live.remove();
+    const reply = { type: isAsk ? 'master' : 'narrator', text: r.text.trim(), t: Date.now(), i: S.msgs.length };
+    S.msgs.push(reply); added.push(reply);
+    const n = addMsg(reply); if (n && reply.type === 'narrator') renderNarr(n, reply.text, true);
+    if (r.truncated) $('#colx').append(el('div', 'hint', 'A resposta foi cortada pelo limite de tamanho. Continue agindo ou peça para o mestre seguir.'));
+    scroll(true);
+    if (S.narrate) speakText(reply.text);
+    for (const m of added) await Store.add(a.id, m);
+    a.updatedAt = Date.now();
+    await Store.patch(a.id, { updatedAt: a.updatedAt });
+    maybeSummarize(a, S.msgs).then(refreshList);
+  } catch (e) {
+    live.remove();
+    nodes.forEach(n => n.remove()); S.msgs.length = base;
+    if (rawText != null && e.code !== 'cancelled') { inp.value = rawText; autoGrow(); }
+    if (e.code !== 'cancelled') {
+      const copy = {
+        not_granted: 'Você não autorizou o uso do Claude nesta página. Recarregue e permita para jogar.',
+        rate_limited: 'Limite de uso atingido. Espere um pouco e envie de novo.',
+        refused: 'O narrador recusou essa entrada. Reescreva a jogada de outro jeito e tente de novo.',
+        session_expired: 'Sua sessão expirou. Entre de novo e recarregue a página.',
+        sampling_disabled: 'O Claude não está disponível nesta conta.',
+        empty_completion: 'O narrador não respondeu. Tente reformular a jogada.',
+      }[e.code] || 'Falha ao falar com o narrador. Sua jogada foi devolvida; tente enviar de novo.';
+      const d = el('div', 'msg err', copy); $('#colx').append(d); scroll(true);
+    }
+  }
+  S.ctl = null; setBusy(false); const i2 = $('#inp'); i2 && i2.focus();
+}
+
+async function undo() {
+  if (S.busy || !S.msgs.length) return;
+  let i = S.msgs.length - 1;
+  while (i >= 0 && ['narrator', 'master'].includes(S.msgs[i].type)) i--;
+  while (i >= 0 && !['narrator', 'master'].includes(S.msgs[i].type)) i--;
+  const keep = Math.max(i + 1, S.cur.summarizedUpTo || 0);
+  await Store.trim(S.cur.id, keep);
+  S.msgs = S.msgs.slice(0, keep);
+  renderGame();
+  if (!S.msgs.length) turn({ autoStart: true, mode: 'act' });
+}
+
+/* ---------- Nova aventura ---------- */
+$('#attrs').innerHTML = ATTRS.map(a => `<label>${a}<input type="number" name="attr_${a}" value="0" min="-2" max="5"></label>`).join('');
+$('#newBtn').onclick = () => { $('#dlg').showModal(); $('#side').classList.remove('open'); };
+$('#cancel').onclick = () => $('#dlg').close();
+$('#form').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'ok') return;
+  const f = new FormData($('#form'));
+  const a = {
+    id: crypto.randomUUID(), title: f.get('title').trim(), genre: f.get('genre').trim(), premise: f.get('premise').trim(),
+    narratorStyle: f.get('narratorStyle').trim(), mature: f.get('mature') === 'on',
+    character: { name: f.get('charName').trim(), description: f.get('charDesc').trim(),
+      attributes: Object.fromEntries(ATTRS.map(k => [k, Math.max(-2, Math.min(5, +f.get('attr_' + k) || 0))])) },
+    summary: '', summarizedUpTo: 0, createdAt: Date.now(), updatedAt: Date.now(),
+  };
+  await Store.create(a);
+  $('#form').reset();
+  await refreshList(); await openAdv(a.id);
+});
+
+/* ---------- Voz: narração (tts) e ditado (dictation) ---------- */
+function splitForSpeech(text) {
+  const out = [];
+  for (const p of text.replace(ROLL_RE, '').split(/\n+/).map(s => s.trim()).filter(Boolean)) {
+    if (p.length <= 1800) { out.push(p); continue; }
+    let cur = '';
+    for (const s of p.split(/(?<=[.!?…])\s+/)) {
+      if ((cur + ' ' + s).length > 1800) { out.push(cur.trim()); cur = s; } else cur += ' ' + s;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out.slice(0, 100).map(t => ({ text: t.slice(0, 2000) }));
+}
+async function speakText(text) {
+  if (!tts) return;
+  const lines = splitForSpeech(text); if (!lines.length) return;
+  try { await tts.speak(lines, { voice: pref('voice', 'buttery'), rate: pref('rate', 1), language: 'pt-BR' }); }
+  catch (e) {
+    if (e && e.code === 'not_granted') { tts = null; const v = $('#voiceBox'); if (v) v.hidden = true; }
+    else if (e && e.code === 'busy') vnote('Pare o ditado para ouvir a narração.');
+  }
+}
+function stopVoice() { if (tts) tts.stop().catch(() => {}); }
+function listenBtn(text) {
+  const b = el('button', 'listen', '🔊 Ouvir'); b.onclick = () => speakText(text);
+  const w = el('div'); w.append(b); return w;
+}
+const vnote = (t) => { const n = $('#vnote'); if (n) n.textContent = t || ''; };
+
+let dictBase = '', dictOn = false;
+function paintMic() {
+  const m = $('#mic'); if (!m) return;
+  m.classList.toggle('rec', dictOn); m.textContent = dictOn ? '■' : '🎤';
+  m.title = dictOn ? 'Parar de ouvir' : 'Ditar por voz'; m.setAttribute('aria-label', m.title);
+}
+function toggleMic() {
+  if (!dict) return;
+  if (dictOn) {
+    dict.stop().then(() => { if (pref('autoSend', false) && $('#inp').value.trim() && !S.busy) send(); }).catch(() => {});
+    return;
+  }
+  if (S.busy) return;
+  stopVoice();
+  dictBase = $('#inp').value; vnote('');
+  dict.start().catch((e) => {
+    dictOn = false; paintMic();
+    const c = e && e.code;
+    if (c === 'not_granted') vnote('Microfone não autorizado. Libere nas permissões do artefato.');
+    else if (c === 'unavailable') vnote('Ditado indisponível neste navegador ou conta.');
+    else if (c === 'rate_limited') vnote('Muitos ditados seguidos. Espere um instante.');
+    else if (c === 'upstream_error') vnote('Não consegui ouvir. Tente de novo.');
+  });
+}
+function setupVoice() {
+  if (tts) {
+    $('#voiceBox').hidden = false;
+    const nb = $('#narrBtn'), vs = $('#voiceSel'), rs = $('#rateSel');
+    vs.value = pref('voice', 'buttery'); rs.value = String(pref('rate', 1));
+    const paint = () => { nb.textContent = S.narrate ? '🔊 Narração ligada' : '🔇 Narração desligada'; };
+    paint();
+    nb.onclick = () => { S.narrate = !S.narrate; setPref('narrate', S.narrate); if (!S.narrate) stopVoice(); paint(); };
+    vs.onchange = () => setPref('voice', vs.value);
+    rs.onchange = () => { setPref('rate', +rs.value); if (tts.setRate) tts.setRate(+rs.value); };
+  }
+  if (dict) {
+    $('#mic').hidden = false; $('#autoLine').hidden = false;
+    $('#autoSend').checked = pref('autoSend', false);
+    $('#autoSend').onchange = (e) => setPref('autoSend', e.target.checked);
+    $('#mic').onclick = toggleMic; paintMic();
+  }
+  if (!tts && !dict) vnote('Voz indisponível aqui. O ditado e a narração funcionam no Chrome ou Edge, no computador. No celular, use o microfone do próprio teclado.');
+  else if (!dict) vnote('Ditado indisponível neste navegador. A narração está disponível.');
+  else if (!tts) vnote('Narração indisponível neste navegador. O ditado está disponível.');
+}
+function initVoice() {
+  S.narrate = pref('narrate', true);
+  if (tts && tts.setRate) tts.setRate(pref('rate', 1));
+  if (!dict) return;
+  dict.onPartial(({ text }) => {
+    const i = $('#inp'); if (!i || !dictOn) return;
+    i.value = dictBase + (text ? (dictBase && !/\s$/.test(dictBase) ? ' ' : '') + text : ''); autoGrow();
+  });
+  dict.onFinal(({ text }) => {
+    const i = $('#inp'); if (!i) return;
+    dictBase = (dictBase + text).replace(/^\s+/, ''); i.value = dictBase; autoGrow();
+  });
+  dict.onState(({ state, reason }) => {
+    dictOn = state !== 'idle'; paintMic();
+    if (state === 'idle' && reason === 'not_granted') vnote('Microfone não autorizado. Libere nas permissões do artefato.');
+    if (state === 'idle' && reason === 'upstream_error') vnote('O microfone falhou. Tente de novo.');
+  });
+}
+
+/* ---------- Backup: exportar e importar todas as aventuras ---------- */
+const note = (t) => { $('#bk-note').textContent = t; };
+async function exportAll() {
+  note('Preparando backup…');
+  try {
+    const out = [];
+    for (const a of await Store.list()) out.push({ ...a, messages: await Store.messages(a.id) });
+    if (!out.length) { note('Não há aventuras para exportar.'); return; }
+    const data = JSON.stringify({ app: 'mestre-ia', version: 1, exportedAt: new Date().toISOString(), adventures: out }, null, 1);
+    if (!downloads) { $('#bk-text').value = data; $('#bk').showModal(); note(''); return; }
+    await downloads.save({ filename: `mestre-ia-backup-${new Date().toISOString().slice(0, 10)}.json`, data });
+    note(`Backup salvo (${out.length} aventura${out.length > 1 ? 's' : ''}).`);
+  } catch (e) { note(e && e.code === 'declined' ? 'Backup cancelado.' : 'Não consegui gerar o backup. Tente de novo.'); }
+}
+async function importFile(file) {
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.app !== 'mestre-ia' || !Array.isArray(j.adventures)) throw new Error('formato');
+    let n = 0;
+    for (const a of j.adventures) {
+      const { messages = [], ...adv } = a;
+      if (!adv.id || !adv.title) continue;
+      note(`Importando ${adv.title}…`);
+      await Store.create(adv);
+      for (const m of messages) await Store.add(adv.id, m);
+      n++;
+    }
+    note(`${n} aventura${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}.`);
+    await refreshList();
+  } catch (e) { note('Esse arquivo não é um backup válido do Mestre IA.'); }
+}
+$('#expBtn').onclick = exportAll;
+$('#impBtn').onclick = () => $('#impFile').click();
+$('#impFile').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+$('#bk-close').onclick = () => $('#bk').close();
+$('#bk-copy').onclick = async () => {
+  const t = $('#bk-text'); t.select();
+  try { await navigator.clipboard.writeText(t.value); $('#bk-copy').textContent = 'Copiado'; } catch { $('#bk-copy').textContent = 'Selecionado: copie manualmente'; }
+};
+$('#main').addEventListener('click', (e) => { if (!e.target.closest('.menu')) $('#side').classList.remove('open'); });
+
+/* ---------- Início ---------- */
+(async function init() {
+  showEmpty();
+  const use = (n) => (window.claude?.use ? window.claude.use(n) : Promise.resolve(null)).catch(() => null);
+  [db, sample, downloads, dict, tts] = await Promise.all([use('db'), use('sample'), use('downloads'), use('dictation'), use('tts')]);
+  initVoice();
+  const st = $('#status');
+  if (!sample) { st.textContent = '⚠ Narrador indisponível nesta visualização.'; st.className = 'status warn'; }
+  else if (db) st.textContent = 'Narrador: Claude · salvo na nuvem';
+  else { st.textContent = '⚠ Nuvem indisponível nesta visualização: suas aventuras da nuvem não aparecem. Abra o link do artefato direto no claude.ai.'; st.className = 'status warn'; }
+  await refreshList();
+  if (S.adventures.length && matchMedia('(max-width:760px)').matches) $('#side').classList.add('open');
+})();
+</script>

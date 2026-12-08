@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mestre IA</title>
+<style>
+:root{--bg:#0e0d12;--panel:#17151e;--panel2:#1f1c29;--line:#2c2839;--text:#e9e6f2;--muted:#9a94ad;--accent:#b08cff;--accent2:#ff7ab6;--say:#5ad1a6;--act:#ffb454;--ask:#6cb6ff;--dice:#ff6b6b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:280px 1fr;height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+aside h1{margin:0;padding:18px 18px 8px;font-size:20px;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.status{padding:0 18px 12px;font-size:12px;color:var(--muted)}
+.status.warn{color:var(--act)}
+.list{flex:1;overflow:auto;padding:6px 10px}
+.item{padding:10px 12px;border-radius:10px;cursor:pointer;margin-bottom:4px;border:1px solid transparent}
+.item:hover{background:var(--panel2)}.item.active{background:var(--panel2);border-color:var(--line)}
+.item b{display:block;font-weight:600}.item small{color:var(--muted)}
+.btn{background:var(--accent);color:#16111f;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.ghost:hover{color:var(--text)}.btn:disabled{opacity:.5;cursor:not-allowed}
+aside .btn{margin:10px}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.top{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.top h2{margin:0;font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.log{flex:1;overflow:auto;padding:24px 20px;scroll-behavior:smooth}
+.col{max-width:780px;margin:0 auto}
+.msg{margin:0 0 18px}
+.narr{white-space:pre-wrap;font-family:Georgia,'Times New Roman',serif;font-size:18px;line-height:1.75}
+.me{margin-left:auto;max-width:85%;width:fit-content;padding:9px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);white-space:pre-wrap}
+.me .k{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px}
+.me.say .k{color:var(--say)}.me.act .k{color:var(--act)}.me.ask .k{color:var(--ask)}
+.master{padding:10px 14px;border-left:3px solid var(--ask);background:rgba(108,182,255,.07);border-radius:0 10px 10px 0;white-space:pre-wrap}
+.master .k{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ask)}
+.dice{display:inline-block;padding:8px 14px;border-radius:12px;background:rgba(255,107,107,.1);border:1px solid rgba(255,107,107,.35);color:#ffd0d0;font-weight:600}
+.dicewrap{text-align:center}
+.rollreq{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:8px 14px;border-radius:12px;border:1px dashed var(--dice);background:transparent;color:#ffd0d0;cursor:pointer}
+.rollreq:hover{background:rgba(255,107,107,.12)}
+.cursor::after{content:"▍";color:var(--accent);animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
+.err{color:#ff8f8f;padding:10px 14px;border:1px solid #5b2a2a;border-radius:10px;background:#2a1517}
+.composer{border-top:1px solid var(--line);padding:12px 20px 16px;background:var(--panel)}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;border-radius:99px;cursor:pointer}
+.tab.on[data-m=say]{background:var(--say);color:#07241a;border-color:var(--say)}
+.tab.on[data-m=act]{background:var(--act);color:#2b1a00;border-color:var(--act)}
+.tab.on[data-m=ask]{background:var(--ask);color:#06213a;border-color:var(--ask)}
+.tab.on[data-m=roll]{background:var(--dice);color:#2e0707;border-color:var(--dice)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea,input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
+textarea:focus,input:focus,select:focus{border-color:var(--accent)}
+textarea{resize:none;min-height:46px;max-height:160px}
+.opts{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
+.opts select,.opts input{width:auto;padding:6px 10px}.opts input[type=number]{width:72px}.opts input[type=text]{width:200px}
+.empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
+.empty h2{color:var(--text)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(560px,94vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog h3{margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.attrs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.attrs label{margin:0;text-align:center}
+.check{display:flex;gap:10px;align-items:center;margin-top:14px;color:var(--text);font-size:15px}.check input{width:auto}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.mobile-toggle{display:none}
+@media(max-width:760px){
+  .app{grid-template-columns:1fr}aside{position:fixed;inset:0 20% 0 0;z-index:5;transform:translateX(-100%);transition:.2s}
+  aside.open{transform:none}.mobile-toggle{display:inline-block}
+  .opts input[type=text]{width:130px}
+}
+
+.fem{color:#ff9fcb}
+.hint{color:var(--muted);font-size:13px}
+.mic.rec{background:#ff6b6b;color:#2e0707;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}
+.listen{background:none;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:2px 10px;font-size:12px;margin-top:8px;cursor:pointer}
+.listen:hover{color:var(--text)}
+.checkline{display:flex;gap:8px;align-items:center;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.checkline input{width:auto}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <h1>⚔ Mestre IA</h1>
+    <div class="status" id="status"></div>
+    <button class="btn" id="newBtn">+ Nova aventura</button>
+    <div class="list" id="list"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>Nova aventura</h3>
+    <label>Título</label><input type="text" name="title" required placeholder="Ex.: A Cidade dos Sussurros">
+    <label>Gênero / tom</label><input type="text" name="genre" placeholder="Ex.: fantasia sombria, romance, ficção científica, terror…">
+    <label>Premissa (o mundo e o ponto de partida)</label>
+    <textarea name="premise" required rows="4" placeholder="Descreva o cenário, a situação inicial, o que está em jogo. Pode ser uma frase só."></textarea>
+    <label>Estilo do narrador (opcional)</label><input type="text" name="narratorStyle" placeholder="Ex.: sarcástico, poético, cru e direto, sensual…">
+    <label>Seu personagem</label>
+    <input type="text" name="charName" placeholder="Nome" required>
+    <textarea name="charDesc" rows="2" placeholder="Descrição: aparência, história, habilidades…" style="margin-top:8px"></textarea>
+    <label>Atributos (modificadores de -2 a +5)</label>
+    <div class="attrs" id="attrs"></div>
+    <div class="check"><input type="checkbox" id="mature" name="mature" checked><label for="mature" style="margin:0;color:var(--text)">Conteúdo adulto (NSFW) permitido</label></div>
+    <div class="actions"><button type="button" class="btn ghost" id="cancel">Cancelar</button><button class="btn" value="ok">Criar e começar</button></div>
+  </form>
+</dialog>
+
+<script>
+const ATTRS = ['Força','Destreza','Inteligência','Sabedoria','Carisma'];
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let adventures = [], cur = null, mode = 'act', busy = false;
+const lastMode = () => { try { return localStorage.getItem('mode') || 'act'; } catch { return 'act'; } };
+mode = lastMode();
+
+async function api(path, opts) {
+  const r = await fetch('/api' + path, opts && { ...opts, headers: { 'content-type': 'application/json' }, body: opts.body && JSON.stringify(opts.body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+
+async function init() {
+  const st = await api('/status');
+  ttsOn = !!st.tts;
+  const el = $('#status');
+  if (st.provider === 'mock') { el.textContent = '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.'; el.className = 'status warn'; }
+  else el.textContent = `IA: ${st.provider} · ${st.model}`;
+  $('#attrs').innerHTML = ATTRS.map(a => `<label>${a}<input type="number" name="attr_${a}" value="0" min="-2" max="5"></label>`).join('');
+  await refreshList(); showEmpty();
+}
+async function refreshList() {
+  adventures = await api('/adventures');
+  $('#list').innerHTML = adventures.map(a => `<div class="item ${cur && cur.id === a.id ? 'active' : ''}" data-id="${a.id}">
+    <b>${esc(a.title)}${a.mature ? ' 🔞' : ''}</b><small>${esc(a.character || '')} · ${new Date(a.updatedAt).toLocaleDateString('pt-BR')}</small></div>`).join('') || '<div style="padding:12px;color:var(--muted);font-size:14px">Nenhuma aventura ainda.</div>';
+}
+$('#list').onclick = (e) => { const it = e.target.closest('.item'); if (it) { open(it.dataset.id); $('#side').classList.remove('open'); } };
+
+function showEmpty() {
+  $('#main').innerHTML = `<div class="empty"><div><h2>Seu mestre de IA está esperando</h2>
+  <p>Crie uma aventura e faça ou diga o que quiser.<br>Fale, aja, pergunte ao mestre ou role os dados.</p>
+  <button class="btn" onclick="openDlg()">+ Nova aventura</button></div></div>`;
+}
+
+async function open(id) {
+  cur = await api('/adventures/' + id);
+  renderGame(); refreshList();
+  if (!cur.messages.length) turn({ autoStart: true, mode: 'act' });
+}
+
+function renderGame() {
+  $('#main').innerHTML = `
+  <div class="top"><button class="btn ghost mobile-toggle" id="menuBtn">☰</button>
+    <h2>${esc(cur.title)}</h2><span class="tag">${esc(cur.character.name)}</span>${cur.mature ? '<span class="tag">🔞 adulto</span>' : ''}
+    <button class="btn ghost" id="narrBtn" hidden></button><button class="btn ghost" id="voiceStop" hidden>■ Calar</button>
+    <button class="btn ghost" id="undoBtn" title="Desfazer a última jogada">↩ Desfazer</button>
+    <button class="btn ghost" id="delBtn" title="Apagar aventura">🗑</button></div>
+  <div class="log" id="log"><div class="col" id="col"></div></div>
+  <div class="composer"><div class="col">
+    <div class="tabs" id="tabs">
+      <button class="tab" data-m="say">💬 Falar</button><button class="tab" data-m="act">⚔ Agir</button>
+      <button class="tab" data-m="ask">❓ Perguntar ao mestre</button><button class="tab" data-m="roll">🎲 Dados</button></div>
+    <div class="opts" id="opts"></div>
+    <div class="row"><textarea id="inp" rows="1"></textarea><button class="btn mic" id="mic" hidden title="Ditar por voz">🎤</button><button class="btn" id="send">Enviar</button></div>
+    <label class="checkline" id="autoLine" hidden><input type="checkbox" id="autoSend"> Enviar sozinho quando eu terminar de falar</label>
+    <div class="hint" id="vnote"></div>
+  </div></div>`;
+  $('#col').innerHTML = '';
+  cur.messages.forEach(addMsg);
+  $('#tabs').onclick = (e) => { const t = e.target.closest('.tab'); if (t) setMode(t.dataset.m); };
+  $('#send').onclick = send;
+  $('#inp').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  $('#inp').addEventListener('input', autoGrow);
+  $('#undoBtn').onclick = async () => { if (busy) return; cur = await api(`/adventures/${cur.id}/undo`, { method: 'POST', body: {} }); renderGame(); if (!cur.messages.length) turn({ autoStart: true, mode: 'act' }); };
+  $('#delBtn').onclick = async () => { if (confirm('Apagar esta aventura para sempre?')) { await api('/adventures/' + cur.id, { method: 'DELETE' }); cur = null; await refreshList(); showEmpty(); } };
+  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  setupVoice();
+  setMode(mode); scroll(true);
+}
+const autoGrow = () => { const t = $('#inp'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; };
+const attrOptions = (blank) => `<option value="">${blank}</option>` + ATTRS.map(a => `<option value="${a}">${a} (${fmt(cur.character.attributes?.[a] ?? 0)})</option>`).join('');
+const fmt = (n) => (n >= 0 ? '+' : '') + n;
+
+function setMode(m) {
+  mode = m; try { localStorage.setItem('mode', m); } catch {}
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.m === m));
+  const ph = { say: 'O que seu personagem diz em voz alta?', act: 'O que seu personagem faz?', ask: 'Pergunte ao mestre (não avança a história)…', roll: 'Motivo da rolagem (opcional)' }[m];
+  $('#inp').placeholder = ph;
+  $('#opts').innerHTML = m === 'act' ? `<span>Testar com:</span><select id="attr">${attrOptions('sem dado')}</select>`
+    : m === 'roll' ? `<input type="number" id="cnt" value="1" min="1" max="10" title="Quantidade"> <select id="sides">${[4,6,8,10,12,20,100].map(s => `<option ${s === 20 ? 'selected' : ''} value="${s}">d${s}</option>`).join('')}</select>
+       <span>+</span><input type="number" id="mod" value="0" title="Modificador"><select id="attr">${attrOptions('sem atributo')}</select>` : '';
+  $('#inp').focus();
+}
+
+function addMsg(m) {
+  if (m.hidden) return null;
+  const col = $('#col'); const d = document.createElement('div'); d.className = 'msg';
+  if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); }
+  else if (m.type === 'master') { d.className += ' master'; d.innerHTML = `<span class="k">Mestre</span>${esc(m.text)}`; if (ttsOn) d.appendChild(listenBtn(m.text)); }
+  else if (m.type === 'dice') { d.className += ' dicewrap'; d.innerHTML = `<span class="dice">${esc(m.display || m.text)}</span>`; }
+  else { const k = { say: '💬 Falar', act: '⚔ Agir', ask: '❓ Perguntar' }[m.mode] || ''; d.className += ' me ' + m.mode; d.innerHTML = `<span class="k">${k}</span>${esc(m.display || m.text)}`; }
+  col.appendChild(d); return d;
+}
+// Texto do narrador: falas femininas (<f>…</f>) em rosa, botão de rolagem e botão de ouvir
+const FEM_RE = /<f>([\s\S]*?)<\/f>/gi;
+function renderNarr(node, text) {
+  const re = /\[\[ROLAR\s+d(\d+)\s*([^|\]]*)\|?\s*([^\]]*)\]\]/i;
+  const m = text.match(re);
+  const clean = text.replace(re, '').trimEnd();
+  node.textContent = '';
+  let last = 0, f; FEM_RE.lastIndex = 0;
+  while ((f = FEM_RE.exec(clean))) {
+    if (f.index > last) node.append(document.createTextNode(clean.slice(last, f.index)));
+    const sp = document.createElement('span'); sp.className = 'fem'; sp.textContent = f[1]; node.append(sp);
+    last = FEM_RE.lastIndex;
+  }
+  if (last < clean.length) node.append(document.createTextNode(clean.slice(last).replace(/<\/?f>/gi, '')));
+  if (m) {
+    const sides = +m[1], attr = ATTRS.find(a => m[2].toLowerCase().includes(a.toLowerCase().slice(0, 4))) || '', reason = m[3].trim();
+    if (node === $('#col').lastElementChild) {
+      const b = document.createElement('div');
+      b.innerHTML = `<button class="rollreq">🎲 Rolar d${sides}${attr ? ' · ' + attr : ''}${reason ? ' — ' + esc(reason) : ''}</button>`;
+      b.firstChild.onclick = () => { if (busy) return; b.remove(); turn({ mode: 'roll', sides, attribute: attr, reason }); };
+      node.appendChild(b);
+    }
+  }
+  if (ttsOn) node.appendChild(listenBtn(text));
+}
+function scroll(force) { const l = $('#log'); if (force || l.scrollHeight - l.scrollTop - l.clientHeight < 200) l.scrollTop = l.scrollHeight; }
+
+function send() {
+  unlockAudio();
+  const text = $('#inp').value.trim();
+  if (busy) return;
+  if (mode !== 'roll' && !text) return;
+  const body = { mode, text };
+  if (mode === 'act') body.attribute = $('#attr').value;
+  if (mode === 'roll') { body.sides = $('#sides').value; body.count = $('#cnt').value; body.modifier = $('#mod').value; body.attribute = $('#attr').value; body.reason = text; }
+  $('#inp').value = ''; autoGrow();
+  turn(body);
+}
+
+async function turn(body) {
+  busy = true; $('#send') && ($('#send').disabled = true);
+  document.querySelectorAll('.rollreq').forEach(b => b.remove());
+  stopSpeech();
+  let live = null, acc = '';
+  try {
+    const r = await fetch(`/api/adventures/${cur.id}/turn`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (!ev.startsWith('data:')) continue;
+        const j = JSON.parse(ev.slice(5));
+        if (j.type === 'message') { addMsg(j.message); cur.messages.push(j.message); scroll(true); }
+        else if (j.type === 'token') {
+          if (!live) { live = document.createElement('div'); live.className = 'msg ' + (body.mode === 'ask' ? 'master cursor' : 'narr cursor'); $('#col').appendChild(live); }
+          acc += j.text; live.textContent = acc.replace(/\[\[ROLAR[^\]]*$/i, '').replace(/<\/?f>/gi, '').replace(/<\/?f?$/i, ''); if (body.mode === 'ask') live.prepend(Object.assign(document.createElement('span'), { className: 'k', textContent: 'Mestre' })); scroll();
+        } else if (j.type === 'done') {
+          live && live.remove(); cur.messages.push(j.message);
+          const d = addMsg(j.message); d && j.message.type === 'narrator' && renderNarr(d, j.message.text); scroll(true);
+          if (narrate && ttsOn) speak(j.message.text);
+        } else if (j.type === 'error') throw new Error(j.error);
+      }
+    }
+  } catch (e) {
+    live && live.remove();
+    const d = document.createElement('div'); d.className = 'msg err'; d.textContent = 'Erro: ' + e.message; $('#col').appendChild(d); scroll(true);
+    cur = await api('/adventures/' + cur.id).catch(() => cur);
+  }
+  busy = false; $('#send') && ($('#send').disabled = false); $('#inp') && $('#inp').focus(); refreshList();
+}
+
+// ----- Nova aventura -----
+function openDlg() { $('#dlg').showModal(); }
+$('#newBtn').onclick = openDlg;
+$('#cancel').onclick = () => $('#dlg').close();
+$('#form').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'ok') return;
+  const f = new FormData($('#form'));
+  const attributes = Object.fromEntries(ATTRS.map(a => [a, +f.get('attr_' + a) || 0]));
+  const a = await api('/adventures', { method: 'POST', body: {
+    title: f.get('title'), genre: f.get('genre'), premise: f.get('premise'), narratorStyle: f.get('narratorStyle'),
+    mature: f.get('mature') === 'on', character: { name: f.get('charName'), description: f.get('charDesc'), attributes } } });
+  $('#form').reset(); await open(a.id);
+});
+
+/* ---------- Voz: narração (ElevenLabs via servidor) e ditado (navegador) ---------- */
+let ttsOn = false, narrate = true, speechGen = 0, recOn = false, recBase = '', recFail = false, rec = null;
+try { narrate = localStorage.getItem('narrate') !== '0'; } catch {}
+const player = new Audio();
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function unlockAudio() { if (!ttsOn || player.dataset.ok) return; player.dataset.ok = '1'; player.src = SILENT; player.play().catch(() => {}); }
+const vnote = (t) => { const n = $('#vnote'); if (n) n.textContent = t || ''; };
+
+// Separa o texto em trechos: narrador (voz masculina) e falas femininas (<f>)
+function segments(text) {
+  const clean = text.replace(/\[\[ROLAR[^\]]*\]\]/gi, '').trim();
+  const out = []; let last = 0, f; FEM_RE.lastIndex = 0;
+  while ((f = FEM_RE.exec(clean))) {
+    if (f.index > last) out.push({ v: 'narrator', t: clean.slice(last, f.index) });
+    out.push({ v: 'female', t: f[1] }); last = FEM_RE.lastIndex;
+  }
+  if (last < clean.length) out.push({ v: 'narrator', t: clean.slice(last) });
+  const split = [];
+  for (const s of out) {
+    const t = s.t.replace(/<\/?f>/gi, '').trim(); if (!t) continue;
+    if (t.length <= 2400) { split.push({ v: s.v, t }); continue; }
+    let cur = '';
+    for (const p of t.split(/(?<=[.!?…])\s+/)) { if ((cur + ' ' + p).length > 2400) { split.push({ v: s.v, t: cur.trim() }); cur = p; } else cur += ' ' + p; }
+    if (cur.trim()) split.push({ v: s.v, t: cur.trim() });
+  }
+  return split;
+}
+async function fetchClip(seg) {
+  const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.t, voice: seg.v }) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'falha na voz');
+  return URL.createObjectURL(await r.blob());
+}
+async function speak(text) {
+  if (!ttsOn) return;
+  const segs = segments(text); if (!segs.length) return;
+  const gen = ++speechGen; endPlayback();
+  $('#voiceStop') && ($('#voiceStop').hidden = false);
+  let next = fetchClip(segs[0]);
+  try {
+    for (let i = 0; i < segs.length; i++) {
+      const url = await next;
+      if (gen !== speechGen) { URL.revokeObjectURL(url); return; }
+      next = i + 1 < segs.length ? fetchClip(segs[i + 1]) : null;
+      if (next) next.catch(() => {});
+      await new Promise((ok, no) => { player.onended = ok; player.onerror = () => no(new Error('não consegui tocar o áudio')); player.src = url; player.play().catch(no); });
+      URL.revokeObjectURL(url);
+      if (gen !== speechGen) return;
+    }
+  } catch (e) { if (gen === speechGen) vnote('Voz: ' + e.message); }
+  finally { if (gen === speechGen) { const b = $('#voiceStop'); b && (b.hidden = true); } }
+}
+function endPlayback() { const f = player.onended; player.onended = null; player.pause(); f && f(); }
+function stopSpeech() { speechGen++; endPlayback(); const b = $('#voiceStop'); b && (b.hidden = true); }
+function listenBtn(text) {
+  const b = document.createElement('button'); b.className = 'listen'; b.textContent = '🔊 Ouvir';
+  b.onclick = () => { unlockAudio(); speak(text); };
+  const w = document.createElement('div'); w.appendChild(b); return w;
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function paintMic() { const m = $('#mic'); if (!m) return; m.classList.toggle('rec', recOn); m.textContent = recOn ? '■' : '🎤'; m.title = recOn ? 'Parar de ouvir' : 'Ditar por voz'; }
+function toggleMic() {
+  if (recOn) { rec.stop(); return; }
+  if (busy) return;
+  stopSpeech(); unlockAudio(); vnote(''); recFail = false;
+  rec = new SR(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+  recBase = $('#inp').value;
+  const join = () => (recBase && !/\s$/.test(recBase) ? ' ' : '');
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) recBase += join() + r[0].transcript.trim(); else interim += r[0].transcript;
+    }
+    $('#inp').value = recBase + (interim ? join() + interim : ''); autoGrow();
+  };
+  rec.onerror = (e) => {
+    recFail = true;
+    vnote(e.error === 'not-allowed' ? 'Microfone bloqueado. Libere o microfone para este site no navegador.'
+      : e.error === 'no-speech' ? 'Não ouvi nada. Tente de novo.' : 'Falha no ditado (' + e.error + ').');
+  };
+  rec.onend = () => {
+    recOn = false; paintMic();
+    const i = $('#inp'); if (i) { i.value = recBase; autoGrow(); }
+    let auto = false; try { auto = localStorage.getItem('autoSend') === '1'; } catch {}
+    if (auto && !recFail && recBase.trim() && !busy) send();
+  };
+  recOn = true; paintMic(); rec.start();
+}
+function setupVoice() {
+  if (ttsOn) {
+    const nb = $('#narrBtn'); nb.hidden = false;
+    const paint = () => { nb.textContent = narrate ? '🔊 Narração ligada' : '🔇 Narração desligada'; };
+    paint();
+    nb.onclick = () => { narrate = !narrate; try { localStorage.setItem('narrate', narrate ? '1' : '0'); } catch {} if (!narrate) stopSpeech(); unlockAudio(); paint(); };
+    $('#voiceStop').onclick = stopSpeech;
+  }
+  if (SR) {
+    $('#mic').hidden = false; $('#autoLine').hidden = false;
+    try { $('#autoSend').checked = localStorage.getItem('autoSend') === '1'; } catch {}
+    $('#autoSend').onchange = (e) => { try { localStorage.setItem('autoSend', e.target.checked ? '1' : '0'); } catch {} };
+    $('#mic').onclick = toggleMic; paintMic();
+  } else vnote('Ditado indisponível neste navegador. Use Chrome ou Edge, ou o microfone do teclado do celular.');
+}
+init();
+</script>
+</body>
+</html>
