@@ -88,7 +88,10 @@
     store, llm, tts: null, stt: null, files: null,
     async init() {
       [db, sample, downloads, dict, tts] = await Promise.all([use('db'), use('sample'), use('downloads'), use('dictation'), use('tts')]);
-      P.tts = tts ? ttsApi() : null;
+      const claude = tts ? ttsApi() : null, browser = MI.browserTTS && MI.browserTTS.create();
+      P.engines = [claude && { id: 'claude', label: 'Voz do Claude', tts: claude }, browser && { id: 'browser', label: 'Voz do navegador (Google/Microsoft)', tts: browser }].filter(Boolean);
+      P.useEngine = (id) => { const e = P.engines.find((x) => x.id === id) || P.engines[0]; P.tts = e ? e.tts : null; return e ? e.id : null; };
+      P.useEngine(null);
       P.stt = dict ? sttApi() : null;
       P.files = downloads ? filesApi() : null;
       P.canPlay = !!sample;

@@ -41,6 +41,24 @@
     return segs.slice(0, limit);
   }
 
-  MI.speech = { segments };
+  // Escolhe vozes do navegador (speechSynthesis) para narrador, mulheres e homens.
+  // list = [{ id, name, lang }]. Só vozes em português; sem voz masculina, usa a mesma com tom mais grave.
+  const FEMALE = /(francisca|thalita|maria|luciana|vit[oó]ria|camila|fernanda|raquel|isabela|google portugu[eê]s do brasil|female|feminin)/i;
+  const MALE = /(ant[oô]nio|daniel|felipe|ricardo|donato|humberto|jo[aã]o|male|masculin)/i;
+  function pickVoices(list) {
+    const pt = (list || []).filter((v) => /^pt/i.test(v.lang || ''));
+    const brFirst = [...pt.filter((v) => /pt[-_]br/i.test(v.lang)), ...pt.filter((v) => !/pt[-_]br/i.test(v.lang))];
+    const female = brFirst.find((v) => FEMALE.test(v.name)) || null;
+    const male = brFirst.find((v) => MALE.test(v.name) && v !== female) || null;
+    const any = brFirst[0] || null;
+    const f = female || any, m = male || any;
+    return {
+      narrator: { id: m && m.id, pitch: male ? 1 : 0.8, rate: 0.95 },
+      female: { id: f && f.id, pitch: female ? 1 : 1.1, rate: 1 },
+      male: { id: m && m.id, pitch: male ? 1 : 0.8, rate: 1 },
+    };
+  }
+
+  MI.speech = { segments, pickVoices };
   if (typeof module !== 'undefined') module.exports = MI.speech;
 })(typeof window !== 'undefined' ? window : globalThis);

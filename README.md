@@ -1,31 +1,62 @@
-# Mestre IA (versão com servidor)
+# Mestre IA
 
-RPG de texto com narrador de IA: Falar, Agir, Perguntar ao Mestre e Dados.
+RPG de texto com mestre de IA, em português do Brasil. Duas versões do mesmo código:
 
-## Rodar
-1. Instale o Node 18+.
-2. `cp .env.example .env` e preencha uma das opções.
-3. `npm start` e abra http://localhost:3000
+- **Artefato** (claude.ai): `dist/artifact.html`. Sem servidor, usa o Claude.
+- **App PWA** (este servidor): `dist/pwa/` + `server/server.js`. Instalável no celular/PC, voz ElevenLabs, qualquer modelo de IA.
 
-## Escolhendo o modelo
-Quem decide o que o narrador escreve é o modelo, não o site. Para conteúdo adulto sem
-recusas, use um modelo de roleplay no OpenRouter (procure por "roleplay" na lista de
-modelos) ou rode um modelo local com Ollama ou LM Studio. Modelos locais não têm filtro
-de empresa nenhuma e nada sai do seu computador.
+## Rodar no seu computador
 
-O prompt do mestre já libera temas adultos quando a aventura é criada com "NSFW" marcado.
-Regra fixa: personagens em cenas sexuais são sempre adultos (18+).
+```bash
+cp .env.example .env      # edite o .env (veja abaixo)
+npm run build
+npm start                 # abre em http://127.0.0.1:3000
+```
 
-## Segurança
-- Por padrão só abre em localhost.
-- Se hospedar online, defina PASSWORD no .env, senão qualquer pessoa gasta sua chave.
-- As aventuras ficam em `data/*.json`. Faça backup dessa pasta.
+Sem `PASSWORD`, o servidor só atende o próprio computador (`HOST=127.0.0.1`). Ele **se recusa a iniciar**
+com `HOST` aberto para a rede sem senha.
 
-## Voz
-- **Narração (ElevenLabs):** preencha `ELEVEN_API_KEY` no `.env`. O narrador usa `ELEVEN_NARRATOR_VOICE`
-  e as falas de personagens femininas usam `ELEVEN_FEMALE_VOICE`. O mestre marca essas falas com
-  `<f>…</f>` e o site alterna as vozes sozinho. Os áudios ficam em `data/tts-cache` para não gastar
-  créditos ao reouvir.
-- **Ditado:** o botão 🎤 usa o reconhecimento de voz do navegador (Chrome ou Edge). Escolha o modo
-  (Falar, Agir, Perguntar, Dados), toque no 🎤 e fale. Marque "Enviar sozinho" para mandar ao parar.
-- Nunca coloque a chave no código nem em arquivo compartilhado; ela fica só no `.env`.
+## O `.env`
+
+| Variável | Para quê |
+|---|---|
+| `PASSWORD` | Senha de entrada (cookie de 30 dias). Obrigatória fora do seu computador. |
+| `PROVIDER` | `anthropic`, `openai` (qualquer API compatível) ou `mock` (teste). |
+| `ANTHROPIC_API_KEY`, `MODEL`, `QUICK_MODEL` | Chave e modelos (principal e rápido, usado pelo diretor de cena e resumo). |
+| `OPENAI_BASE_URL`, `OPENAI_API_KEY` | OpenRouter (`https://openrouter.ai/api/v1`), Ollama (`http://localhost:11434/v1`) ou LM Studio. |
+| `ELEVEN_API_KEY` | Chave da ElevenLabs. Sem ela, a voz cai para a do navegador. |
+| `ELEVEN_NARRATOR_VOICE`, `ELEVEN_FEMALE_VOICE`, `ELEVEN_MALE_VOICE` | IDs das vozes do narrador e das personagens. |
+| `ELEVEN_CAST_VOICES` | Uma voz por personagem: `isabela=ID,lumi=ID`. |
+| `DATA_DIR` | Onde ficam as aventuras (padrão `data/`). |
+
+**Chaves nunca vão para o código nem para o git.** Só no `.env`.
+
+Plano gratuito da ElevenLabs: a API não aceita vozes da biblioteca (erro 402 ou 404). Use vozes
+pré-prontas ou um plano pago. Se a voz falhar, o app usa a voz do navegador sozinho.
+
+## Acessar de fora de casa
+
+**Cloudflare Tunnel** (PC ligado): defina `PASSWORD`, rode `npm start` e `cloudflared tunnel --url http://127.0.0.1:3000`.
+Abra o endereço https gerado. O login funciona por cookie, então o app instalado também entra.
+
+**Nuvem** (Railway, Render, Fly): publique a pasta, defina as variáveis do `.env` no painel,
+`HOST=0.0.0.0`, `PASSWORD` forte e um **disco persistente** montado em `DATA_DIR`. Sem disco, as aventuras somem a cada deploy.
+
+## Instalar como app
+
+Chrome/Edge: botão **Instalar app** na barra lateral. iPhone: Compartilhar > Adicionar à Tela de Início.
+O app precisa de https (ou localhost).
+
+## Backup
+
+Barra lateral: **Exportar backup** / **Importar**. O arquivo `.json` é o mesmo formato do artefato,
+então as aventuras vão e voltam entre as duas versões. Também há `GET/POST /api/backup`.
+Aventuras da versão antiga (`data/<id>.json`) são importadas sozinhas ao iniciar, sem apagar os originais.
+
+## Testes
+
+`npm test` (núcleo, fumaça do artefato e do PWA).
+
+## Regra fixa
+
+Nenhum conteúdo sexual envolvendo menores de 18 anos, em nenhuma versão.

@@ -28,6 +28,12 @@ const OPENAI_BASE = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1')
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const STATIC_DIR = path.resolve(process.env.STATIC_DIR || path.join(ROOT, 'dist', 'pwa'));
 
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+if (!PASSWORD && !LOOPBACK.has(HOST)) {
+  console.error(`\nRecusado: HOST=${HOST} deixa o servidor aberto para a rede, e não há PASSWORD no .env.\nDefina PASSWORD=<uma senha forte> ou use HOST=127.0.0.1.\n`);
+  process.exit(1);
+}
+
 function loadEnv() {
   try {
     for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n')) {
@@ -129,11 +135,50 @@ const readBody = (req, limit = 20e6) => new Promise((ok, no) => {
 });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
-function authorized(req) {
-  if (!PASSWORD) return true;
-  const given = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString().split(':').slice(1).join(':');
-  const a = Buffer.from(given), b = Buffer.from(PASSWORD);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+// ---------- Acesso: senha com cookie assinado (funciona em PWA instalado, ao contrário do Basic Auth) ----------
+const COOKIE = 'mi_session', MAX_AGE = 30 * 24 * 3600;
+const SECRET = crypto.createHash('sha256').update('mestre-ia:' + (process.env.SESSION_SECRET || PASSWORD)).digest();
+const sign = (v) => crypto.createHmac('sha256', SECRET).update(v).digest('base64url');
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const cookieOf = (req, name) => { const m = String(req.headers.cookie || '').split(/;\s*/).map((c) => c.split('=')).find(([k]) => k === name); return m ? m.slice(1).join('=') : ''; };
+const newSession = () => { const exp = String(Date.now() + MAX_AGE * 1000); return exp + '.' + sign(exp); };
+const validSession = (v) => { const [exp, sig] = String(v || '').split('.'); return !!(exp && sig && safeEq(sig, sign(exp)) && +exp > Date.now()); };
+const isHttps = (req) => String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
+const setCookie = (req, value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${isHttps(req) ? '; Secure' : ''}`;
+const PUBLIC = /^\/(login|logout|manifest\.webmanifest|sw\.js|icons\/[\w.-]+)$/;
+const fails = new Map();   // ip -> { n, until }
+const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+
+// Sem senha, só serve o próprio computador: pedidos vindos de túnel/proxy ou de outro nome de host são recusados.
+function localOnly(req) {
+  const host = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+  const forwarded = ['x-forwarded-for', 'x-forwarded-host', 'cf-connecting-ip', 'forwarded', 'x-real-ip'].some((h) => req.headers[h]);
+  return LOOPBACK.has(host) && !forwarded;
+}
+const loginPage = (msg = '') => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1114"><title>Mestre IA · Entrar</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e1114;color:#e9e6df;font:16px/1.5 system-ui,sans-serif;padding:16px}
+form{width:min(360px,100%);background:#151a1f;border:1px solid #29313a;border-radius:14px;padding:26px}h1{margin:0 0 4px;font:600 28px Georgia,serif;color:#e5a94f}p{margin:0 0 18px;color:#97a0aa;font-size:14px}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #29313a;background:#1c2229;color:inherit;font:inherit}input:focus{outline:2px solid #e5a94f;border-color:transparent}
+button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#e5a94f;color:#241703;font:600 16px system-ui}.err{color:#ff8f8f;margin:10px 0 0;font-size:14px}</style></head>
+<body><form method="post" action="/login"><h1>Mestre IA</h1><p>Digite a senha para entrar.</p><input type="password" name="password" autocomplete="current-password" autofocus required aria-label="Senha"><button>Entrar</button>${msg ? `<div class="err" role="alert">${msg}</div>` : ''}</form></body></html>`;
+
+async function handleAuth(req, res, p) {
+  if (p === '/logout') { res.writeHead(303, { location: '/login', 'set-cookie': setCookie(req, '', 0) }); return res.end(); }
+  if (req.method === 'POST') {
+    const ip = clientIp(req), f = fails.get(ip);
+    if (f && f.until > Date.now()) { res.writeHead(429, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '60' }); return res.end(loginPage('Muitas tentativas. Espere um minuto.')); }
+    const body = await new Promise((ok) => { let b = ''; req.on('data', (c) => { if (b.length < 4096) b += c; }); req.on('end', () => ok(b)); });
+    const given = new URLSearchParams(body).get('password') || '';
+    if (safeEq(crypto.createHash('sha256').update(given).digest('hex'), crypto.createHash('sha256').update(PASSWORD).digest('hex'))) {
+      fails.delete(ip);
+      res.writeHead(303, { location: '/', 'set-cookie': setCookie(req, newSession(), MAX_AGE) }); return res.end();
+    }
+    const n = (f ? f.n : 0) + 1; fails.set(ip, { n, until: n >= 5 ? Date.now() + 60000 : 0 });
+    res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' }); return res.end(loginPage('Senha incorreta.'));
+  }
+  if (validSession(cookieOf(req, COOKIE))) { res.writeHead(303, { location: '/' }); return res.end(); }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(loginPage());
 }
 
 async function handleTTS(req, res) {
@@ -216,11 +261,75 @@ async function handleStore(req, res, p) {
   return json(res, 404, { error: 'Rota não encontrada.' });
 }
 
+// Lê um objeto JSON solto no texto (aceita cercas de código e texto em volta)
+function extractJson(text) {
+  const t = String(text || '').replace(/```(?:json)?/gi, '');
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i < 0 || j <= i) return null;
+  try { const o = JSON.parse(t.slice(i, j + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+}
+async function handleLLMJson(req, res) {
+  const b = await readBody(req);
+  if (!Array.isArray(b.messages) || !b.messages.length) return json(res, 400, { error: 'messages ausente.' });
+  let text = '';
+  try { for await (const t of streamLLM({ system: b.system || '', messages: b.messages, tier: b.tier || 'quick', task: b.task })) if (typeof t === 'string') text += t; }
+  catch (e) { console.error('LLM:', e.message); return json(res, 502, { error: String(e.message || e), code: e.code || 'upstream_error' }); }
+  json(res, 200, { json: extractJson(text), text });
+}
+
+// Backup no mesmo formato do artefato: o arquivo vai e volta entre as duas versões
+function handleBackup(req, res) {
+  if (req.method === 'GET') {
+    const doc = { app: 'mestre-ia', version: 1, exportedAt: new Date().toISOString(), adventures: listAdv().map((a) => ({ ...a, messages: getMsgs(a.id) })) };
+    res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="mestre-ia-backup-${doc.exportedAt.slice(0, 10)}.json"` });
+    return res.end(JSON.stringify(doc, null, 1));
+  }
+  if (req.method === 'POST') return readBody(req, 100e6).then((doc) => {
+    if (!doc || doc.app !== 'mestre-ia' || !Array.isArray(doc.adventures)) return json(res, 400, { error: 'Esse arquivo não é um backup do Mestre IA.' });
+    let n = 0;
+    for (const a of doc.adventures) {
+      const { messages = [], ...adv } = a;
+      if (!adv.id || !adv.title) continue;
+      writeJson(path.join(dirOf(adv.id), 'adv.json'), adv);
+      writeJson(path.join(dirOf(adv.id), 'messages.json'), [...messages].sort((x, y) => (x.i ?? 0) - (y.i ?? 0)));
+      n++;
+    }
+    json(res, 200, { imported: n });
+  });
+  return json(res, 405, { error: 'Método não permitido.' });
+}
+
+// Aventuras da versão antiga (data/<id>.json com as mensagens dentro) viram o formato novo. Os originais ficam onde estão.
+function importLegacy() {
+  let files = []; try { files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json')); } catch { return; }
+  let n = 0;
+  for (const f of files) {
+    const old = readJson(path.join(DATA_DIR, f), null);
+    if (!old || !old.id || !old.title || !Array.isArray(old.messages) || getAdv(old.id)) continue;
+    const { messages, ...adv } = old;
+    writeJson(path.join(dirOf(old.id), 'adv.json'), adv);
+    writeJson(path.join(dirOf(old.id), 'messages.json'), messages.map((m, i) => ({ ...m, i })));
+    n++;
+  }
+  if (n) console.log(`Importei ${n} aventura(s) da versão antiga.`);
+}
+importLegacy();
+
 const server = http.createServer(async (req, res) => {
   try {
-    if (!authorized(req)) { res.writeHead(401, { 'www-authenticate': 'Basic realm="Mestre IA"' }); return res.end('Senha necessária'); }
     const p = new URL(req.url, 'http://x').pathname;
-    if (p === '/api/status') return json(res, 200, { provider: PROVIDER, model: PROVIDER === 'mock' ? null : MODEL, tts: !!(ELEVEN_KEY && VOICES.narrator), voices: Object.keys(VOICES).filter((k) => VOICES[k]) });
+    if (!PASSWORD) {
+      if (!localOnly(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Defina PASSWORD no .env para abrir o Mestre IA fora deste computador.'); }
+    } else {
+      if (p === '/login' || p === '/logout') return await handleAuth(req, res, p);
+      if (!PUBLIC.test(p) && !validSession(cookieOf(req, COOKIE))) {
+        if (p.startsWith('/api/')) return json(res, 401, { error: 'Sessão expirada. Entre de novo.', login: true });
+        res.writeHead(302, { location: '/login' }); return res.end();
+      }
+    }
+    if (p === '/api/status') return json(res, 200, { provider: PROVIDER, model: PROVIDER === 'mock' ? null : MODEL, tts: !!(ELEVEN_KEY && VOICES.narrator), voices: Object.keys(VOICES).filter((k) => VOICES[k]), auth: !!PASSWORD });
+    if (p === '/api/backup') return await handleBackup(req, res);
+    if (p === '/api/llm/json' && req.method === 'POST') return await handleLLMJson(req, res);
     if (p === '/api/tts' && req.method === 'POST') return await handleTTS(req, res);
     if (p === '/api/llm/stream' && req.method === 'POST') return await handleLLM(req, res);
     if (p.startsWith('/api/store/')) return await handleStore(req, res, p);

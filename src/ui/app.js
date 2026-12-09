@@ -523,7 +523,7 @@
       let vi = null;
       if (hasTTS() && P.tts.voices.length) {
         const vl = el('label', '', 'Voz própria'); vi = el('select'); const o0 = el('option', '', 'padrão do gênero'); o0.value = ''; vi.append(o0);
-        for (const v of P.tts.voices) { const o = el('option', '', v.label); o.value = v.id; vi.append(o); } vi.value = c.voice?.claude || ''; vl.append(vi); f.append(vl);
+        for (const v of P.tts.voices) { const o = el('option', '', v.label); o.value = v.id; vi.append(o); } vi.value = c.voice?.[voiceKind()] || ''; vl.append(vi); f.append(vl);
       } else if (hasTTS() && P.tts.kind === 'eleven') {
         const vl = el('label', '', 'ID da voz na ElevenLabs (vazio = padrão)'); vi = el('input'); vi.type = 'text'; vi.value = c.voice?.eleven || ''; vl.append(vi); f.append(vl);
       }
@@ -531,24 +531,34 @@
       sv.onclick = () => {
         const entry = { id: c.id };
         f.querySelectorAll('[data-k]').forEach((i) => { entry[i.dataset.k] = i.value; });
-        if (vi) entry.voice = P.tts.voices.length ? { claude: vi.value || undefined } : { eleven: vi.value.trim().replace(/[^A-Za-z0-9]/g, '') || undefined };
+        if (vi) entry.voice = P.tts.voices.length ? { [voiceKind()]: vi.value || undefined } : { eleven: vi.value.trim().replace(/[^A-Za-z0-9]/g, '') || undefined };
         saveCast(entry);
       };
     };
     return card;
   }
   const DEFAULT_VOICES = { narrator: 'buttery', female: 'airy', male: 'rounded' };
-  const voiceMap = () => ({ narrator: pref('vN', DEFAULT_VOICES.narrator), female: pref('vF', DEFAULT_VOICES.female), male: pref('vM', DEFAULT_VOICES.male) });
+  const voiceKind = () => (P.tts && P.tts.kind === 'browser' ? 'browser' : P.tts && P.tts.kind === 'eleven' ? 'eleven' : 'claude');
+  const vpref = (r) => (voiceKind() === 'browser' ? 'bv' : 'v') + r;   // chaves das vozes padrão, por mecanismo
+  const voiceDefaults = () => (P.tts && P.tts.defaults) || DEFAULT_VOICES;
+  const voiceMap = () => { const d = voiceDefaults(); return { narrator: pref(vpref('N'), d.narrator), female: pref(vpref('F'), d.female), male: pref(vpref('M'), d.male) }; };
   function castPanel(box) {
     const auto = el('div', 'checkline'), cb = el('input'); cb.type = 'checkbox'; cb.checked = S.cur.prefs.autoSheet !== false;
     cb.onchange = async () => { S.cur.prefs = { ...S.cur.prefs, autoSheet: cb.checked }; await save({ prefs: S.cur.prefs }); };
     auto.append(cb, document.createTextNode(' Atualizar ficha e elenco automaticamente')); box.append(auto);
+    if (P.engines && P.engines.length > 1) {
+      const eb = el('div', 'opts'), es = el('select'); es.setAttribute('aria-label', 'Voz da narração'); eb.append(el('span', '', 'Voz da narração:'));
+      for (const e of P.engines) { const o = el('option', '', e.label); o.value = e.id; es.append(o); }
+      es.value = P.engines.find((e) => e.tts === P.tts)?.id || P.engines[0].id;
+      es.onchange = () => { stopVoice(); P.useEngine(es.value); setPref('engine', es.value); const rs = $('#rateSel'); if (rs) rs.hidden = !(P.tts && P.tts.rate); renderPanel(); };
+      eb.append(es); box.append(eb);
+    }
     if (hasTTS() && P.tts.voices.length) {
       const vb = el('div', 'opts'); vb.append(el('span', '', 'Vozes padrão:'));
       for (const [key, label] of [['narrator', 'Narrador'], ['female', 'Mulheres'], ['male', 'Homens']]) {
         const sel = el('select'); sel.setAttribute('aria-label', label);
         for (const v of P.tts.voices) { const o = el('option', '', `${label}: ${v.label}`); o.value = v.id; sel.append(o); }
-        const pk = { narrator: 'vN', female: 'vF', male: 'vM' }[key]; sel.value = pref(pk, DEFAULT_VOICES[key]);
+        const pk = vpref({ narrator: 'N', female: 'F', male: 'M' }[key]); sel.value = pref(pk, voiceDefaults()[key]);
         sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
       }
       box.append(vb);
@@ -680,7 +690,7 @@
     const segs = SP.segments(text, { maxChars: P.tts.maxChars, merge: P.tts.merge, genderFor: (w) => { const c = w && ST.findInCast(cast, w); return c && c.gender !== 'n' ? c.gender : undefined; } });
     for (const g of segs) { const c = g.who && ST.findInCast(cast, g.who); if (c && c.voice) g.pick = c.voice; }
     if (!segs.length) return;
-    try { await P.tts.speak(segs, { voices: voiceMap(), rate: pref('rate', 1) }); }
+    try { const r = await P.tts.speak(segs, { voices: voiceMap(), rate: pref('rate', 1) }); if (r && r.fallback) vnote('A ElevenLabs não respondeu agora. Usei a voz do navegador.'); }
     catch (e) {
       if (e && e.code === 'not_granted') { P.tts = null; const v = $('#voiceBox'); if (v) v.hidden = true; }
       else if (e && e.code === 'busy') vnote('Pare o ditado para ouvir a narração.');
@@ -743,7 +753,7 @@
   function initVoice() {
     S.narrate = pref('narrate', true);
     if (hasTTS() && P.tts.setRate) P.tts.setRate(pref('rate', 1));
-    if (hasTTS() && P.tts.onState) P.tts.onState(({ state }) => A.duck(state === 'speaking' || state === 'starting'));
+    for (const e of P.engines || []) if (e.tts.onState) e.tts.onState(({ state }) => A.duck(state === 'speaking' || state === 'starting'));
     if (!P.stt) return;
     P.stt.onPartial(({ text }) => {
       const i = $('#inp'); if (!i || !dictOn) return;
@@ -879,6 +889,7 @@
     S.info = { emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' };
     showEmpty();
     try { S.info = await P.init(); } catch (e) { S.info = { status: '⚠ Não consegui conectar ao servidor.', warn: true, emptyHint: '' }; }
+    if (P.useEngine) P.useEngine(pref('engine', null));
     initVoice();
     const st = $('#status'); st.textContent = S.info.status; st.className = 'status' + (S.info.warn ? ' warn' : '');
     await refreshList();

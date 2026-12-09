@@ -90,6 +90,18 @@ test('voz: trechos por voz, quem fala, divisão e junção', () => {
   assert.equal(S.segments('[[ROLAR d20 Força | x]]').length, 0);
 });
 
+test('voz do navegador: escolhe vozes em português para narrador, mulheres e homens', () => {
+  const v = (id, name, lang) => ({ id, name, lang });
+  const full = S.pickVoices([v('en', 'Google US English', 'en-US'), v('g', 'Google português do Brasil', 'pt-BR'), v('a', 'Microsoft Antonio Online (Natural) - Portuguese (Brazil)', 'pt-BR'), v('f', 'Microsoft Francisca Online (Natural)', 'pt-BR')]);
+  assert.equal(full.female.id, 'g'); assert.equal(full.male.id, 'a'); assert.equal(full.narrator.id, 'a');
+  assert.equal(full.male.pitch, 1);
+  const only = S.pickVoices([v('en', 'English', 'en-US'), v('g', 'Google português do Brasil', 'pt-BR')]);   // só a voz do Google
+  assert.deepEqual([only.female.id, only.male.id, only.narrator.id], ['g', 'g', 'g']);
+  assert.ok(only.male.pitch < 1 && only.narrator.pitch < 1 && only.female.pitch === 1);   // a voz do Google é feminina: homens ficam mais graves
+  assert.equal(S.pickVoices([v('en', 'English', 'en-US')]).female.id, null);
+  assert.equal(S.pickVoices(null).narrator.id, null);
+});
+
 const join = (req) => [req.system, ...req.messages.map((m) => m.content)].filter(Boolean).join('\n\n');
 
 test('prompt: conteúdo do turno (resumo, adulto/livre, transcrição)', () => {

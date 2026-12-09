@@ -4,6 +4,7 @@
   const MI = (root.MI = root.MI || {});
   const j = async (path, method, body) => {
     const r = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (r.status === 401) { location.href = '/login'; throw Object.assign(new Error('sessão'), { code: 'session_expired' }); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || r.statusText), { code: 'upstream_error' });
     return data;
@@ -29,6 +30,7 @@
     } catch (e) {
       throw e && e.name === 'AbortError' ? { code: 'cancelled', message: 'cancelado', text: acc } : { code: 'upstream_error', message: String(e) };
     }
+    if (r.status === 401) { location.href = '/login'; throw { code: 'session_expired', message: 'sessão expirada' }; }
     if (!r.ok) throw { code: 'upstream_error', message: (await r.json().catch(() => ({}))).error || r.statusText };
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -58,9 +60,12 @@
     stream,
     complete: async (req, o = {}) => (await stream(req, { tier: o.tier || 'quick' })).text,
     json: async (req, o = {}) => {
-      const t = (await stream(req, { tier: o.tier || 'quick' })).text;
-      const m = t.match(/[\[{][\s\S]*[\]}]/);
-      try { return JSON.parse(m ? m[0] : t); } catch { throw { code: 'invalid_json', message: 'resposta sem JSON', text: t }; }
+      const r = await fetch('/api/llm/json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...req, tier: o.tier || 'quick' }) });
+      if (r.status === 401) { location.href = '/login'; throw { code: 'session_expired', message: 'sessão expirada' }; }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw { code: d.code || 'upstream_error', message: d.error || r.statusText };
+      if (!d.json) throw { code: 'invalid_json', message: 'resposta sem JSON', text: d.text };
+      return d.json;
     },
   };
 
@@ -78,11 +83,17 @@
   const ttsApi = {
     kind: 'eleven', maxChars: 2400, merge: true, voices: [], rate: false,
     unlock() { if (unlocked) return; unlocked = true; player.src = SILENT; player.play().catch(() => {}); },
-    async speak(segments) {
+    async speak(segments, o = {}) {
       if (!segments.length) return;
       const me = ++gen; endPlayback(); emit('speaking');
       let next = clip(segments[0]);
       try {
+        await next.then(() => {}, async (e) => {   // a ElevenLabs falhou antes de tocar: usa a voz do navegador
+          if (!ttsApi.fallback) throw e;
+          next = null; emit('idle');
+          await ttsApi.fallback.speak(segments.flatMap((s) => (MI.speech.segments(s.text, { maxChars: ttsApi.fallback.maxChars }).map((x) => ({ ...s, text: x.text })))), o);
+          throw { fallback: true };
+        });
         for (let i = 0; i < segments.length; i++) {
           const url = await next;
           if (me !== gen) { URL.revokeObjectURL(url); return; }
@@ -92,9 +103,10 @@
           URL.revokeObjectURL(url);
           if (me !== gen) return;
         }
-      } finally { if (me === gen) emit('idle'); }
+      } catch (e) { if (e && e.fallback) return { fallback: true }; throw e; }
+      finally { if (me === gen) emit('idle'); }
     },
-    async stop() { gen++; endPlayback(); emit('idle'); },
+    async stop() { gen++; endPlayback(); emit('idle'); if (ttsApi.fallback) ttsApi.fallback.stop(); },
     onState(h) { ttsHandlers.push(h); return () => { ttsHandlers = ttsHandlers.filter((x) => x !== h); }; },
   };
 
@@ -136,14 +148,38 @@
     },
   };
 
+  // Service worker + botão "Instalar app" (Chrome/Edge) + dica para iPhone
+  let deferredInstall = null;
+  function setupInstall() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    const btn = document.getElementById('installBtn'), note = document.getElementById('installNote');
+    if (!btn) return;
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (standalone) return;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; btn.hidden = false; });
+    window.addEventListener('appinstalled', () => { btn.hidden = true; deferredInstall = null; });
+    btn.onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; btn.hidden = true; };
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent) && note) {
+      note.textContent = 'Para instalar: toque em Compartilhar e depois em "Adicionar à Tela de Início".';
+      note.hidden = false;
+    }
+  }
+
   const P = (MI.platform = {
     name: 'pwa',
     caps: { voiceTags: true },
     store, llm, tts: null, stt: sttApi, files: filesApi,
     async init() {
       const st = await j('/api/status', 'GET');
-      P.tts = st.tts ? ttsApi : null;
+      const browser = MI.browserTTS && MI.browserTTS.create();
+      ttsApi.fallback = browser;
+      P.engines = [st.tts && { id: 'eleven', label: 'ElevenLabs', tts: ttsApi }, browser && { id: 'browser', label: 'Voz do navegador (Google/Microsoft)', tts: browser }].filter(Boolean);
+      P.useEngine = (id) => { const e = P.engines.find((x) => x.id === id) || P.engines[0]; P.tts = e ? e.tts : null; return e ? e.id : null; };
+      P.useEngine(null);
       P.canPlay = true;
+      setupInstall();
       return st.provider === 'mock'
         ? { status: '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.', warn: true, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' }
         : { status: `IA: ${st.provider} · ${st.model}`, warn: false, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' };

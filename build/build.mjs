@@ -1,6 +1,7 @@
 // Gera dist/artifact.html (tudo inline, para o claude.ai) e dist/pwa/ (para o servidor).
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,7 +15,7 @@ const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
 
 const css = read('src/ui/app.css');
 const shell = read('src/ui/shell.html');
-const js = (platform) => safeJs([...CORE.map((n) => read('src/core', n + '.js')), read('src/platform', platform + '.js'), read('src/ui/audio.js'), read('src/ui/app.js')].join('\n'));
+const js = (platform) => safeJs([...CORE.map((n) => read('src/core', n + '.js')), read('src/platform/browsertts.js'), read('src/platform', platform + '.js'), read('src/ui/audio.js'), read('src/ui/app.js')].join('\n'));
 
 fs.mkdirSync(path.join(ROOT, 'dist/pwa'), { recursive: true });
 
@@ -24,6 +25,22 @@ fs.writeFileSync(path.join(ROOT, 'dist/artifact.html'),
 
 // PWA: página completa
 fs.writeFileSync(path.join(ROOT, 'dist/pwa/index.html'),
-  `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>Mestre IA</title>\n${FONTS}\n<style>\n${css}\n</style>\n</head>\n<body>\n${shell}\n<script>\n${js('pwa')}\n</script>\n</body>\n</html>\n`);
+  `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>Mestre IA</title>\n<meta name="theme-color" content="#0e1114">\n<meta name="description" content="RPG de texto com mestre de IA">\n<link rel="manifest" href="/manifest.webmanifest">\n<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Mestre IA">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n${FONTS}\n<style>\n${css}\n</style>\n</head>\n<body>\n${shell}\n<script>\n${js('pwa')}\n</script>\n</body>\n</html>\n`);
+
+// PWA: manifesto, ícones e service worker (a versão do cache muda sempre que o app muda)
+fs.mkdirSync(path.join(ROOT, 'dist/pwa/icons'), { recursive: true });
+for (const f of fs.readdirSync(path.join(ROOT, 'assets/icons'))) fs.copyFileSync(path.join(ROOT, 'assets/icons', f), path.join(ROOT, 'dist/pwa/icons', f));
+fs.writeFileSync(path.join(ROOT, 'dist/pwa/manifest.webmanifest'), JSON.stringify({
+  name: 'Mestre IA', short_name: 'Mestre IA', description: 'RPG de texto com mestre de IA',
+  lang: 'pt-BR', start_url: '/', scope: '/', id: '/', display: 'standalone', orientation: 'any',
+  background_color: '#0e1114', theme_color: '#0e1114',
+  icons: [
+    { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+}, null, 2));
+const version = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'dist/pwa/index.html'))).digest('hex').slice(0, 10);
+fs.writeFileSync(path.join(ROOT, 'dist/pwa/sw.js'), read('src/platform/sw.js').replace('__VERSION__', version));
 
 for (const f of ['artifact.html', 'pwa/index.html']) console.log(f, (fs.statSync(path.join(ROOT, 'dist', f)).size / 1024).toFixed(0) + ' KB');
