@@ -5,6 +5,6 @@
   "scripts": {
     "build": "node build/build.mjs",
     "start": "node build/build.mjs && node server/server.js",
-    "test": "node build/build.mjs && node --test tests/core.test.js && node tests/smoke-artifact.mjs && node tests/smoke-pwa.mjs"
+    "test": "node build/build.mjs && node --test tests/core.test.js && node tests/smoke-artifact.mjs && node tests/smoke-pwa.mjs && node tests/smoke-pages.mjs"
   }
 }
