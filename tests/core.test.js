@@ -77,11 +77,18 @@ test('tags: texto parcial durante o streaming', () => {
 
 test('voz: trechos por voz, quem fala, divisão e junção', () => {
   const segs = S.segments('Narração um.\n\nNarração dois.\n<fala de="Lumi" g="f">— Fala dela.</fala>\n<fala de="Brom" g="m">Fala dele.</fala>\nVolta o narrador.');
-  assert.deepEqual(segs.map((s) => s.voice), ['narrator', 'narrator', 'female', 'male', 'narrator']);
+  assert.deepEqual(segs.map((s) => s.voice), ['narrator', 'narrator', 'female', 'narrator', 'narrator']);
   assert.deepEqual(segs.map((s) => s.who), ['', '', 'Lumi', 'Brom', '']);
   assert.equal(S.segments('<f>Oi.</f>')[0].voice, 'female');
   // o elenco manda no gênero de quem é conhecido
-  assert.equal(S.segments('<fala de="Kai" g="n">Oi.</fala>', { genderFor: (w) => (w === 'Kai' ? 'm' : undefined) })[0].voice, 'male');
+  assert.equal(S.segments('<fala de="Kai" g="n">Oi.</fala>', { genderFor: (w) => (w === 'Kai' ? 'm' : undefined) })[0].voice, 'narrator');
+  {
+    const t = 'Isabela cruza os braços. "Escuta o que eu digo, Adam." Ele baixa os olhos. "Entendi bem."';
+    const r = S.segments(t, { femaleNames: ['Isabela'] });
+    assert.deepEqual(r.map((x) => x.voice), ['narrator', 'female', 'narrator']);
+    assert.ok(r[1].text.startsWith('Escuta'));
+    assert.ok(S.segments(t).every((x) => x.voice === 'narrator'));
+  }
   const merged = S.segments('Um.\n\nDois.\n<fala de="Lumi" g="f">Ela.</fala>\n<fala de="Mara" g="f">Outra.</fala>\nTrês.', { merge: true });
   assert.deepEqual(merged.map((s) => [s.voice, s.text]), [['narrator', 'Um.\n\nDois.'], ['female', 'Ela.'], ['female', 'Outra.'], ['narrator', 'Três.']]);
   const big = S.segments(('Frase longa de teste. ').repeat(300), { maxChars: 500 });

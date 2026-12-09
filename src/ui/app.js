@@ -541,7 +541,7 @@
   const voiceKind = () => (P.tts && P.tts.kind === 'browser' ? 'browser' : P.tts && P.tts.kind === 'eleven' ? 'eleven' : 'claude');
   const vpref = (r) => (voiceKind() === 'browser' ? 'bv' : 'v') + r;   // chaves das vozes padrão, por mecanismo
   const voiceDefaults = () => (P.tts && P.tts.defaults) || DEFAULT_VOICES;
-  const voiceMap = () => { const d = voiceDefaults(); return { narrator: pref(vpref('N'), d.narrator), female: pref(vpref('F'), d.female), male: pref(vpref('M'), d.male) }; };
+  const voiceMap = () => { const d = voiceDefaults(); return { narrator: pref(vpref('N'), d.narrator), female: pref(vpref('F'), d.female), male: pref(vpref('N'), d.narrator) }; };   // homens usam a voz do mestre
   function castPanel(box) {
     const auto = el('div', 'checkline'), cb = el('input'); cb.type = 'checkbox'; cb.checked = S.cur.prefs.autoSheet !== false;
     cb.onchange = async () => { S.cur.prefs = { ...S.cur.prefs, autoSheet: cb.checked }; await save({ prefs: S.cur.prefs }); };
@@ -555,13 +555,18 @@
     }
     if (hasTTS() && P.tts.voices.length) {
       const vb = el('div', 'opts'); vb.append(el('span', '', 'Vozes padrão:'));
-      for (const [key, label] of [['narrator', 'Narrador'], ['female', 'Mulheres'], ['male', 'Homens']]) {
+      for (const [key, label] of [['narrator', 'Mestre (e todos os outros)'], ['female', 'Mulheres']]) {
         const sel = el('select'); sel.setAttribute('aria-label', label);
         for (const v of P.tts.voices) { const o = el('option', '', `${label}: ${v.label}`); o.value = v.id; sel.append(o); }
         const pk = vpref({ narrator: 'N', female: 'F', male: 'M' }[key]); sel.value = pref(pk, voiceDefaults()[key]);
         sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
       }
       box.append(vb);
+    }
+    if (hasTTS()) {
+      const fb = el('label', 'opts'); fb.append(el('span', '', 'Voz feminina para (nomes, separados por vírgula):'));
+      const fi = el('input'); fi.type = 'text'; fi.id = 'femNames'; fi.value = pref('femNames', 'Isabela'); fi.placeholder = 'Isabela, Lumi';
+      fi.onchange = () => setPref('femNames', fi.value.trim()); fb.append(fi); box.append(fb);
     }
     const list = castList();
     if (!list.length) box.append(el('div', 'hint', 'Os personagens aparecem aqui conforme entram na história.'));
@@ -687,7 +692,8 @@
   async function speakText(text) {
     if (!hasTTS()) return;
     const cast = S.cur ? S.cur.cast : {};
-    const segs = SP.segments(text, { maxChars: P.tts.maxChars, merge: P.tts.merge, genderFor: (w) => { const c = w && ST.findInCast(cast, w); return c && c.gender !== 'n' ? c.gender : undefined; } });
+    const femaleNames = String(pref('femNames', 'Isabela')).split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+    const segs = SP.segments(text, { femaleNames, maleNames: S.cur && S.cur.character && S.cur.character.name ? [S.cur.character.name] : [], maxChars: P.tts.maxChars, merge: P.tts.merge, genderFor: (w) => { const c = w && ST.findInCast(cast, w); return c && c.gender !== 'n' ? c.gender : undefined; } });
     for (const g of segs) { const c = g.who && ST.findInCast(cast, g.who); if (c && c.voice) g.pick = c.voice; }
     if (!segs.length) return;
     try { const r = await P.tts.speak(segs, { voices: voiceMap(), rate: pref('rate', 1) }); if (r && r.fallback) vnote('A ElevenLabs não respondeu agora. Usei a voz do navegador.'); }
