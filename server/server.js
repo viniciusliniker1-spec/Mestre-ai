@@ -18,6 +18,9 @@ const VOICES = {
   female: process.env.ELEVEN_FEMALE_VOICE || '',
   male: process.env.ELEVEN_MALE_VOICE || process.env.ELEVEN_NARRATOR_VOICE || '',
 };
+// Vozes por personagem: ELEVEN_CAST_VOICES="isabela=<voice_id>,ana=<voice_id>" (nome sem acento e em minúsculas)
+const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES || '').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
 const PROVIDER = (process.env.PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : 'mock')).toLowerCase();
 const MODEL = process.env.MODEL || (PROVIDER === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o');
 const QUICK_MODEL = process.env.QUICK_MODEL || MODEL;
@@ -138,7 +141,8 @@ async function handleTTS(req, res) {
   const b = await readBody(req);
   const text = String(b.text || '').replace(/<\/?f>/gi, '').trim().slice(0, 2500);
   const own = typeof b.voiceId === 'string' && /^[A-Za-z0-9]{10,40}$/.test(b.voiceId) ? b.voiceId : '';
-  const voice = own || VOICES[b.voice] || VOICES.narrator;
+  const first = normName(b.who).split('-')[0];
+  const voice = own || CAST_VOICES[normName(b.who)] || CAST_VOICES[first] || VOICES[b.voice] || VOICES.narrator;
   if (!text || !voice) return json(res, 400, { error: 'Texto ou voz ausente.' });
   const key = crypto.createHash('sha1').update([voice, ELEVEN_MODEL, text].join('|')).digest('hex');
   const cacheFile = path.join(DATA_DIR, 'tts-cache', key + '.mp3');

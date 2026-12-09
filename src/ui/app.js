@@ -1,5 +1,6 @@
 // Interface do Mestre IA. Fala só com MI.platform (artefato ou PWA) e com o núcleo MI.*.
 (function () {
+  const A = MI.audio;
   const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK } = MI;
   const P = MI.platform;
   const ATTRS = D.ATTRS, fmt = D.fmt;
@@ -8,7 +9,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const S = { adventures: [], cur: null, msgs: [], shown: 0, busy: false, mode: 'act', ctl: null, narrate: true, info: null, tab: 'hero', showRecap: false };
+  const S = { cine: false, adventures: [], cur: null, msgs: [], shown: 0, busy: false, mode: 'act', ctl: null, narrate: true, info: null, tab: 'hero', showRecap: false };
   // Preferências por aparelho (voz, velocidade); nunca guardam aventuras
   const pref = (k, d) => { try { const v = localStorage.getItem('mestre-ia:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem('mestre-ia:' + k, JSON.stringify(v)); } catch {} };
@@ -90,6 +91,8 @@
         <button class="btn ghost" id="narrBtn" title="Ler as respostas do mestre em voz alta"></button>
         <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
       </span>
+      <span class="voice" id="soundBox" hidden><button class="btn ghost" id="soundBtn" aria-pressed="false" title="Som ambiente e efeitos dos dados">🎧 Som</button><input type="range" id="vol" min="0" max="100" aria-label="Volume do som" hidden></span>
+      <button class="btn ghost" id="cineBtn" title="Modo cinema: tela cheia, um parágrafo por vez">🎬 Cinema</button>
       <button class="btn ghost" id="setBtn" title="Configurações da aventura" aria-label="Configurações da aventura">⚙</button>
       <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
       <button class="btn ghost" id="stopBtn" hidden>■ Parar</button>
@@ -131,6 +134,8 @@
     $('#stopBtn').onclick = () => S.ctl && S.ctl.abort();
     $('#undoBtn').onclick = undo;
     $('#setBtn').onclick = () => openSettings();
+    $('#cineBtn').onclick = openCine;
+    setupSound();
     $('#ageBtn').onclick = () => openSettings(true);
     $('#ptabs').onclick = (e) => { const t = e.target.closest('.ptab'); if (t) { S.tab = t.dataset.t; renderPanel(); } };
     $('#bnav').onclick = (e) => { const b = e.target.closest('button'); if (b) setNav(b.dataset.n); };
@@ -154,6 +159,7 @@
     const bits = [st.location && '📍 ' + st.location, st.time && '🕯 ' + st.time, st.weather && '☁ ' + st.weather].filter(Boolean);
     box.replaceChildren(...bits.map((b) => el('span', '', b))); box.hidden = !bits.length;
     const tone = ST.sceneTone(st); stage.dataset.time = tone.time; stage.dataset.weather = tone.weather;
+    A.setAmbience(st.ambience || { chuva: 'chuva', tempestade: 'chuva', vento: 'vento' }[tone.weather] || '');
   }
 
   // Confirmação dentro da página (confirm() não funciona no artefato)
@@ -218,11 +224,11 @@
       d.className += ' dicewrap';
       const sp = el('span', 'dice'), final = m.display || m.text;
       if (o.animate && !reduced()) {
-        sp.classList.add('rolling');
+        sp.classList.add('rolling'); A.dice('roll');
         d._anim = new Promise((ok) => {
           const t0 = Date.now(), sides = (m.dice && m.dice.sides) || 20;
           const iv = setInterval(() => {
-            if (Date.now() - t0 > 700) { clearInterval(iv); sp.classList.remove('rolling'); sp.textContent = final; const c = D.diceClass(m.dice); if (c) sp.classList.add(c); ok(); }
+            if (Date.now() - t0 > 700) { clearInterval(iv); sp.classList.remove('rolling'); sp.textContent = final; const c = D.diceClass(m.dice); if (c) { sp.classList.add(c); A.dice(c); } ok(); }
             else sp.textContent = '🎲 ' + (1 + Math.floor(Math.random() * sides)) + ' …';
           }, 60);
         });
@@ -353,7 +359,7 @@
       const n = addMsg(reply); if (n && reply.type === 'narrator') renderNarr(n, reply.text, true);
       if (r.truncated) $('#colx').append(el('div', 'hint', 'A resposta foi cortada pelo limite de tamanho. Continue agindo ou peça para o mestre seguir.'));
       scroll(true);
-      if (S.narrate) speakText(reply.text);
+      if (S.narrate && !S.cine) speakText(reply.text);
       if (o.mode === 'regen') await P.store.trim(a.id, base);   // a versão antiga só sai depois que a nova chegou
       if (P.store.addMany) await P.store.addMany(a.id, added); else for (const m of added) await P.store.add(a.id, m);
       a.updatedAt = Date.now();
@@ -368,7 +374,7 @@
       if (rawText != null && e.code !== 'cancelled') { inp.value = rawText; autoGrow(); }
       if (e.code !== 'cancelled') { $('#colx').append(el('div', 'msg err', TU.errorCopy(e.code))); scroll(true); }
     }
-    S.ctl = null; setBusy(false); paintTools(); const i2 = $('#inp'); i2 && i2.focus();
+    S.ctl = null; setBusy(false); paintTools(); if (S.cine) cineShow(0); else { const i2 = $('#inp'); i2 && i2.focus(); }
   }
 
   async function undo() {
@@ -737,6 +743,7 @@
   function initVoice() {
     S.narrate = pref('narrate', true);
     if (hasTTS() && P.tts.setRate) P.tts.setRate(pref('rate', 1));
+    if (hasTTS() && P.tts.onState) P.tts.onState(({ state }) => A.duck(state === 'speaking' || state === 'starting'));
     if (!P.stt) return;
     P.stt.onPartial(({ text }) => {
       const i = $('#inp'); if (!i || !dictOn) return;
@@ -752,6 +759,84 @@
       if (state === 'idle' && reason === 'upstream_error') vnote('O microfone falhou. Tente de novo.');
     });
   }
+
+  /* ---------- Som ambiente e efeitos ---------- */
+  function setupSound() {
+    const box = $('#soundBox'); if (!A.supported) return;
+    box.hidden = false;
+    const btn = $('#soundBtn'), vol = $('#vol');
+    vol.value = Math.round(pref('vol', 0.5) * 100); A.setVolume(vol.value / 100);
+    const paint = () => { const on = A.isOn(); btn.textContent = on ? '🎧 Som ligado' : '🎧 Som'; btn.setAttribute('aria-pressed', String(on)); vol.hidden = !on; };
+    btn.onclick = () => { A.enable(!A.isOn()); paint(); if (A.isOn()) renderScene(); };   // o primeiro clique é o que libera o áudio
+    vol.oninput = () => { A.setVolume(vol.value / 100); setPref('vol', vol.value / 100); };
+    paint();
+  }
+
+  /* ---------- Modo cinema: tela cheia, um parágrafo por vez ---------- */
+  const cine = { paras: [], raw: [], idx: 0, entered: false };
+  function lastReply() { const m = S.msgs[S.msgs.length - 1]; return m && (m.type === 'narrator' || m.type === 'master') ? m : null; }
+  function openCine() {
+    if (S.cine || !S.cur) return;
+    S.cine = true; document.body.classList.add('cinema');
+    if (P.tts && P.tts.unlock) P.tts.unlock();
+    S.narrate = true; setPref('narrate', true);
+    const nb = $('#narrBtn'); if (nb) nb.textContent = '🔊 Narração ligada';
+    try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.then) r.then(() => { cine.entered = true; }).catch(() => {}); } catch (e) { /* tela cheia recusada: segue em janela */ }
+    let box = $('#cine'); if (box) box.remove();
+    box = el('div', 'cine'); box.id = 'cine'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Modo cinema');
+    const exit = el('button', 'btn ghost cine-exit', '✕ Sair'); exit.id = 'cineExit'; exit.onclick = closeCine;
+    const dice = el('div', 'cine-dice'); dice.id = 'cineDice';
+    const txt = el('div', 'cine-text'); txt.id = 'cineText'; txt.setAttribute('aria-live', 'polite');
+    const act = el('div', 'cine-act'); act.id = 'cineAct';
+    const hint = el('div', 'cine-hint'); hint.id = 'cineHint';
+    box.append(exit, dice, txt, act, hint);
+    box.onclick = (e) => { if (!e.target.closest('button,textarea,input,select')) cineNext(); };
+    document.body.append(box);
+    cineShow(0);
+  }
+  function closeCine() {
+    if (!S.cine) return;
+    S.cine = false; document.body.classList.remove('cinema'); stopVoice();
+    const b = $('#cine'); if (b) b.remove();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    scroll(true);
+  }
+  function cineShow(i) {
+    const box = $('#cine'); if (!box) return;
+    const txt = $('#cineText'), act = $('#cineAct'), hint = $('#cineHint'), dice = $('#cineDice');
+    act.replaceChildren(); dice.textContent = '';
+    if (S.busy) { txt.textContent = 'O mestre pensa…'; hint.textContent = ''; return; }
+    const m = lastReply();
+    if (!m) { cine.paras = []; cine.raw = []; txt.textContent = 'Sua vez.'; cineAskRow(act); hint.textContent = ''; return; }
+    cine.raw = T.stripRoll(m.text).split(/\n+/).map((x) => x.trim()).filter(Boolean);   // com as tags de fala, para a voz certa
+    cine.paras = cine.raw.map((x) => T.plain(x));
+    cine.idx = Math.max(0, Math.min(i, cine.paras.length - 1));
+    const lastDice = [...S.msgs].reverse().find((x) => x.type === 'dice' || x.type === 'player');
+    if (lastDice && lastDice.type === 'dice' && cine.idx === 0) dice.textContent = lastDice.display || lastDice.text;
+    txt.textContent = cine.paras[cine.idx] || '';
+    const isLast = cine.idx >= cine.paras.length - 1;
+    if (S.narrate && cine.raw[cine.idx]) speakText(cine.raw[cine.idx]);
+    hint.textContent = isLast ? '' : 'Toque, clique ou aperte Espaço para continuar';
+    if (isLast) {
+      const roll = m.type === 'narrator' ? T.parseRoll(m.text, ATTRS) : null;
+      if (roll) { const rb = el('button', 'rollreq', `🎲 Rolar d${roll.sides}${roll.attribute ? ' · ' + roll.attribute : ''}${roll.dc ? ' · CD ' + roll.dc : ''}${roll.reason ? ' — ' + roll.reason : ''}`); rb.onclick = () => { if (!S.busy) { cineShow(0); turn({ mode: 'roll', ...roll }); cineShow(0); } }; act.append(rb); }
+      cineAskRow(act);
+    }
+  }
+  function cineAskRow(act) {
+    const row = el('div', 'cine-row'), inp = el('textarea'); inp.id = 'cineInp'; inp.rows = 1; inp.placeholder = S.mode === 'say' ? 'O que seu personagem diz?' : 'O que seu personagem faz?'; inp.setAttribute('aria-label', 'Sua jogada');
+    const go = el('button', 'btn', 'Enviar'); go.id = 'cineSend';
+    const submit = () => { const t = inp.value.trim(); if (!t || S.busy) return; if (S.mode === 'roll' || S.mode === 'ask') setMode('act'); $('#inp').value = t; cineShow(0); send(); cineShow(0); };
+    go.onclick = submit; inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } e.stopPropagation(); };
+    row.append(inp, go); act.append(row);
+  }
+  function cineNext() { if (!S.cine || S.busy) return; if (cine.idx < cine.paras.length - 1) cineShow(cine.idx + 1); }
+  document.addEventListener('keydown', (e) => {
+    if (!S.cine) return;
+    if (e.key === 'Escape') { closeCine(); return; }
+    if ((e.key === ' ' || e.key === 'ArrowRight') && !e.target.closest('textarea,input,select')) { e.preventDefault(); cineNext(); }
+  });
+  document.addEventListener('fullscreenchange', () => { if (cine.entered && !document.fullscreenElement && S.cine) { cine.entered = false; closeCine(); } });
 
   /* ---------- Backup ---------- */
   const note = (t) => { $('#bk-note').textContent = t; };

@@ -196,3 +196,17 @@ main{min-width:0}
   .composer{padding-block:8px 10px}
   .opts select,.opts input{padding:5px 8px}
 }
+
+/* ---- Fase 4: modo cinema ---- */
+#vol{width:84px;padding:0;accent-color:var(--lamp)}
+.cine{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 30%,#1b2230,#07090c 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 6vw max(24px,env(safe-area-inset-bottom));text-align:center;cursor:pointer}
+.cine-exit{position:absolute;top:16px;right:16px}
+.cine-text{max-width:900px;font:400 clamp(24px,3.4vw,40px)/1.55 var(--prose);color:var(--text);animation:cinein .6s ease both;overflow-wrap:anywhere}
+.cine-dice{min-height:1.6em;margin-bottom:14px;color:#ffd6d6;font-weight:600}
+.cine-hint{margin-top:28px;color:var(--muted);font-size:13px}
+.cine-act{width:min(640px,100%);margin-top:28px;display:grid;gap:12px;justify-items:center;cursor:default}
+.cine-row{display:flex;gap:8px;align-items:flex-end;width:100%}
+@keyframes cinein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.cine-text{animation:none}}
+body.cinema{overflow:hidden}
+@media (max-width:760px){#cineBtn{font-size:0;padding:6px 12px}#cineBtn::before{content:"🎬";font-size:16px}#soundBtn{font-size:0;padding:6px 12px}#soundBtn::before{content:"🎧";font-size:16px}}

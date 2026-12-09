@@ -71,7 +71,7 @@
   const emit = (state) => ttsHandlers.forEach((h) => h({ state }));
   const endPlayback = () => { const f = player.onended; player.onended = null; player.pause(); if (f) f(); };
   async function clip(seg) {
-    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.text, voice: seg.voice, voiceId: seg.pick && seg.pick.eleven }) });
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.text, voice: seg.voice, who: seg.who, voiceId: seg.pick && seg.pick.eleven }) });
     if (!r.ok) throw { code: 'upstream_error', message: (await r.json().catch(() => ({}))).error || 'falha na voz' };
     return URL.createObjectURL(await r.blob());
   }

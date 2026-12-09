@@ -62,6 +62,22 @@ export async function play(page, { exportJson, log = console.log }) {
   await page.waitForSelector('#pbody .chip');
   ok('barra de cena, fundo por hora/clima, ficha do herói editável');
 
+  // som: nada é criado antes do clique; o clique liga o ambiente da cena
+  assert.equal(await page.evaluate(() => MI.audio.state()), null, 'áudio criado antes de um clique');
+  assert.equal(await page.isVisible('#soundBox'), true);
+  assert.equal(await page.isVisible('#vol'), false);
+  await page.click('#soundBtn');
+  assert.equal(await page.evaluate(() => MI.audio.isOn()), true);
+  assert.equal(await page.evaluate(() => MI.audio.current()), 'chuva');
+  assert.ok(['running', 'suspended'].includes(await page.evaluate(() => MI.audio.state())));
+  await page.fill('#vol', '30');
+  await page.evaluate(() => { for (const k of ['roll', 'crit', 'fumble']) MI.audio.dice(k); for (const n of ['vento', 'fogueira', 'caverna', 'taverna', 'floresta', 'cidade', 'silencio', 'chuva']) MI.audio.setAmbience(n); MI.audio.duck(true); MI.audio.duck(false); });
+  assert.equal(await page.evaluate(() => MI.audio.current()), 'chuva');
+  await page.click('#soundBtn');
+  assert.equal(await page.evaluate(() => MI.audio.isOn()), false);
+  assert.equal(await page.evaluate(() => MI.audio.current()), '');
+  ok('som: só depois do clique, ambiente por cena, efeitos dos dados, desligar');
+
   // personagens vívidos: fala nomeada colorida, diretor de cena cria o elenco
   await page.waitForFunction(() => /Elenco \(1\)/.test(document.querySelector('.ptab[data-t=cast]').textContent), null, { timeout: 15000 });
   assert.ok((await count(page, '.narr .fala .who')) >= 1);
@@ -143,6 +159,29 @@ export async function play(page, { exportJson, log = console.log }) {
   await idle(page);
   assert.equal(await count(page, '.dice'), diceB2 + 1);
   ok('botão de rolagem pedido pelo mestre');
+
+  // modo cinema: um parágrafo por vez, narração ligada, jogada no fim
+  await page.click('.tab[data-m=say]');
+  await page.fill('#inp', 'Olá, estranho.');
+  await page.click('#send'); await idle(page);
+  await page.click('#cineBtn');
+  await page.waitForSelector('#cine');
+  const para1 = await page.textContent('#cineText');
+  assert.ok(para1.length > 5 && !para1.includes('<fala'));
+  assert.equal(await page.isVisible('#cineInp'), false, 'a caixa de jogada só aparece no último parágrafo');
+  await page.click('#cineText');
+  await page.waitForFunction((p) => document.querySelector('#cineText').textContent !== p, para1);
+  await page.keyboard.press('Space');
+  await page.waitForSelector('#cineInp');
+  assert.ok(await page.isVisible('#cine .rollreq'));
+  await page.fill('#cineInp', 'Sorrio para o estranho.');
+  await page.click('#cineSend');
+  await idle(page);
+  await page.waitForFunction(() => document.querySelector('#cineText') && !/pensa/.test(document.querySelector('#cineText').textContent));
+  assert.ok((await page.locator('.me.say').last().textContent()).includes('Sorrio para o estranho'));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#cine'));
+  ok('🎬 modo cinema: parágrafo por parágrafo, jogada pelo cinema, Esc sai');
 
   // outra versão e editar (a última jogada precisa ser do jogador, não uma rolagem)
   await page.click('.tab[data-m=act]');

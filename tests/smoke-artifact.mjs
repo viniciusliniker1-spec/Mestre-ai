@@ -86,6 +86,26 @@ try {
   console.log('artefato: backup real');
   await page.evaluate(() => { window.__calls.length = 0; });
   await realBackup(page, { lastRequestSize: () => page.evaluate(() => new TextEncoder().encode(window.__calls.at(-1)).length) });
+  // sem WebAudio: os controles de som somem e nada quebra
+  console.log('artefato: sem WebAudio');
+  const page2 = await ctx.newPage();
+  const errors2 = [];
+  page2.on('pageerror', (e) => errors2.push(e.message));
+  page2.on('console', (m) => m.type() === 'error' && !/fonts|ERR_FAILED/.test(m.text()) && errors2.push(m.text()));
+  await page2.addInitScript(() => { window.AudioContext = undefined; window.webkitAudioContext = undefined; });
+  await page2.addInitScript(fake);
+  await page2.goto('https://artifact.test/');
+  await page2.waitForSelector('.empty .btn');
+  await page2.click('.empty .btn');
+  await page2.fill('#f-title', 'Sem som'); await page2.fill('#f-premise', 'Teste.'); await page2.fill('#f-cname', 'Ana'); await page2.fill('#f-age', '30');
+  await page2.click('button[value=ok]');
+  await page2.waitForSelector('.narr');
+  await page2.waitForFunction(() => document.querySelector('#send') && !document.querySelector('#send').disabled);
+  if (await page2.isVisible('#soundBox')) throw new Error('controle de som visível sem WebAudio');
+  if (await page2.evaluate(() => MI.audio.supported)) throw new Error('supported deveria ser falso');
+  await page2.evaluate(() => { MI.audio.dice('crit'); MI.audio.setAmbience('chuva'); MI.audio.enable(true); });
+  console.log('  ✓ sem WebAudio: controles escondidos e nenhum erro');
+  if (errors2.length) throw new Error('erros sem WebAudio: ' + errors2.join(' | '));
   if (errors.length) throw new Error('erros no console: ' + errors.join(' | '));
   console.log('OK artefato');
 } finally { await browser.close(); }

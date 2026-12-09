@@ -14,7 +14,7 @@ const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
 
 const css = read('src/ui/app.css');
 const shell = read('src/ui/shell.html');
-const js = (platform) => safeJs([...CORE.map((n) => read('src/core', n + '.js')), read('src/platform', platform + '.js'), read('src/ui/app.js')].join('\n'));
+const js = (platform) => safeJs([...CORE.map((n) => read('src/core', n + '.js')), read('src/platform', platform + '.js'), read('src/ui/audio.js'), read('src/ui/app.js')].join('\n'));
 
 fs.mkdirSync(path.join(ROOT, 'dist/pwa'), { recursive: true });
 
