@@ -38,6 +38,22 @@ export async function play(page, { exportJson, log = console.log }) {
   assert.equal(await count(page, '.narr'), 2);
   ok('falar');
 
+  // personagens vívidos: fala nomeada colorida, diretor de cena cria o elenco
+  await page.waitForFunction(() => /Elenco \(1\)/.test(document.querySelector('#castBtn').textContent), null, { timeout: 15000 });
+  assert.ok((await count(page, '.narr .fala .who')) >= 1);
+  assert.equal(await page.locator('.narr .fala .who').first().textContent(), 'Lumi');
+  assert.ok(!(await page.locator('#colx').textContent()).includes('<fala'), 'tags não aparecem na tela');
+  await page.click('#castBtn');
+  await page.waitForSelector('#cast .card');
+  const cardTxt = await page.locator('#cast .card').first().textContent();
+  assert.ok(cardTxt.includes('Lumi') && cardTxt.includes('cabelo vermelho'));
+  await page.click('#cast .card >> text=Editar');
+  await page.fill('#cast .edit input[data-k=speech]', 'sussurra e provoca');
+  await page.click('#cast .edit .btn');
+  await page.waitForFunction(() => document.querySelector('#cast .card')?.textContent.includes('sussurra e provoca'));
+  await page.click('#cast-close');
+  ok('elenco: Lumi criada pelo diretor, falas coloridas, edição no painel');
+
   // agir com dado
   await page.click('.tab[data-m=act]');
   await page.selectOption('#attr', 'Destreza');
@@ -92,6 +108,7 @@ export async function play(page, { exportJson, log = console.log }) {
   const json = await exportJson(page);
   const doc = JSON.parse(json);
   assert.equal(doc.app, 'mestre-ia'); assert.equal(doc.adventures.length, 1); assert.ok(doc.adventures[0].messages.length >= 6);
+  assert.equal(doc.adventures[0].cast.lumi.speech, 'sussurra e provoca'); assert.equal(doc.adventures[0].state.location, 'Taverna');
   ok('exportar backup (' + doc.adventures[0].messages.length + ' mensagens)');
 
   // apagar com dois cliques

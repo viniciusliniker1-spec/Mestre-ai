@@ -55,70 +55,107 @@ test('tags: pedido de rolagem', () => {
   assert.equal(T.parseRoll('[[ROLAR d20 Inteligencia | decifrar]]', D.ATTRS).attribute, 'Inteligência');
 });
 
-test('tags: falas femininas e texto puro', () => {
-  const parts = T.parse('Ela sorri.\n<f>— Você demorou.</f>\nO vento sopra.');
-  assert.deepEqual(parts.map((p) => p.kind), ['text', 'fem', 'text']);
-  assert.equal(parts[1].text, '— Você demorou.');
-  assert.equal(T.plain('A <f>oi</f> B [[ROLAR d20 Força | x]]'), 'A oi B');
+test('tags: fala com nome, legado <f> e texto puro', () => {
+  const parts = T.parse('Ela sorri.\n<fala de="Lumi" g="f">— Você demorou.</fala>\nO vento sopra. <f>Oi.</f>');
+  assert.deepEqual(parts.map((p) => p.kind), ['text', 'speech', 'text', 'speech']);
+  assert.deepEqual([parts[1].who, parts[1].g, parts[1].text], ['Lumi', 'f', '— Você demorou.']);
+  assert.deepEqual([parts[3].who, parts[3].g], ['', 'f']);   // legado: feminina sem nome
+  assert.equal(T.parse('<fala de="Brom" g="m">Hm.</fala>')[0].g, 'm');
+  assert.equal(T.parse('<fala de="Coisa">Grr.</fala>')[0].g, 'n');
+  assert.equal(T.plain('A <fala de="X" g="f">oi</fala> B <f>c</f> [[ROLAR d20 Força | x]]'), 'A oi B c');
   assert.deepEqual(T.parse('só narração').map((p) => p.kind), ['text']);
 });
 
 test('tags: texto parcial durante o streaming', () => {
-  assert.equal(T.liveClean('Olá <f>— oi</f> e [[ROLAR d20 Força | su'), 'Olá — oi e ');
+  assert.equal(T.liveClean('Olá <fala de="Lumi" g="f">— oi</fala> e [[ROLAR d20 Força | su'), 'Olá — oi e ');
   assert.equal(T.liveClean('Olá <'), 'Olá ');
-  assert.equal(T.liveClean('Olá </f'), 'Olá ');
+  assert.equal(T.liveClean('Olá </fa'), 'Olá ');
+  assert.equal(T.liveClean('Olá <fala de="Lu'), 'Olá ');
+  assert.equal(T.liveClean('Olá <f>— oi</f'), 'Olá — oi');
   assert.equal(T.liveClean('a < b'), 'a < b');
 });
 
-test('voz: trechos por voz, divisão e junção', () => {
-  const segs = S.segments('Narração um.\n\nNarração dois.\n<f>— Fala dela.</f>\nVolta o narrador.');
-  assert.deepEqual(segs.map((s) => s.voice), ['narrator', 'narrator', 'female', 'narrator']);
-  const merged = S.segments('Um.\n\nDois.\n<f>Ela.</f>\nTrês.', { merge: true });
-  assert.deepEqual(merged.map((s) => [s.voice, s.text]), [['narrator', 'Um.\n\nDois.'], ['female', 'Ela.'], ['narrator', 'Três.']]);
+test('voz: trechos por voz, quem fala, divisão e junção', () => {
+  const segs = S.segments('Narração um.\n\nNarração dois.\n<fala de="Lumi" g="f">— Fala dela.</fala>\n<fala de="Brom" g="m">Fala dele.</fala>\nVolta o narrador.');
+  assert.deepEqual(segs.map((s) => s.voice), ['narrator', 'narrator', 'female', 'male', 'narrator']);
+  assert.deepEqual(segs.map((s) => s.who), ['', '', 'Lumi', 'Brom', '']);
+  assert.equal(S.segments('<f>Oi.</f>')[0].voice, 'female');
+  // o elenco manda no gênero de quem é conhecido
+  assert.equal(S.segments('<fala de="Kai" g="n">Oi.</fala>', { genderFor: (w) => (w === 'Kai' ? 'm' : undefined) })[0].voice, 'male');
+  const merged = S.segments('Um.\n\nDois.\n<fala de="Lumi" g="f">Ela.</fala>\n<fala de="Mara" g="f">Outra.</fala>\nTrês.', { merge: true });
+  assert.deepEqual(merged.map((s) => [s.voice, s.text]), [['narrator', 'Um.\n\nDois.'], ['female', 'Ela.'], ['female', 'Outra.'], ['narrator', 'Três.']]);
   const big = S.segments(('Frase longa de teste. ').repeat(300), { maxChars: 500 });
   assert.ok(big.length > 5 && big.every((s) => s.text.length <= 500));
   assert.equal(S.segments('x\n'.repeat(300), { limit: 100 }).length, 100);
   assert.equal(S.segments('[[ROLAR d20 Força | x]]').length, 0);
 });
 
-// Paridade com a v3: o prompt antigo é extraído do próprio artefato v3 e comparado.
-function legacyPrompt() {
-  const src = fs.readFileSync(path.join(ROOT, 'backup/artifact-v3.html'), 'utf8');
-  const start = src.indexOf('function systemPrompt(a) {');
-  const end = src.indexOf('async function maybeSummarize');
-  assert.ok(start > 0 && end > start);
-  return new Function('fmt', `${src.slice(start, end)}; return { systemPrompt, buildPrompt };`)((n) => (n >= 0 ? '+' : '') + n);
-}
 const join = (req) => [req.system, ...req.messages.map((m) => m.content)].filter(Boolean).join('\n\n');
 
-test('prompt: idêntico ao da v3 (com e sem resumo, adulto e livre)', { skip: !fs.existsSync(path.join(ROOT, 'backup/artifact-v3.html')) }, () => {
-  const L = legacyPrompt();
+test('prompt: conteúdo do turno (resumo, adulto/livre, transcrição)', () => {
   const msgs = [
     { type: 'player', text: '[INÍCIO] x', hidden: true }, { type: 'narrator', text: 'Cena.' },
     { type: 'player', text: '[FALAR] Adam: "oi"' }, { type: 'dice', text: '[DADOS] 🎲 1d20: [12] = 12 — SUCESSO PARCIAL' },
     { type: 'master', text: 'Resposta fora do personagem.' },
   ];
-  for (const a of [adv(), adv({ mature: false }), adv({ summary: 'Resumo longo.', summarizedUpTo: 2 })]) {
-    assert.equal(join(P.buildTurnRequest(a, msgs)), L.buildPrompt(a, msgs));
-  }
+  const full = join(P.buildTurnRequest(adv({ summary: 'Resumo longo.', summarizedUpTo: 2 }), msgs));
+  assert.ok(full.includes('# Resumo da história até agora\nResumo longo.'));
+  assert.ok(full.includes('JOGADOR: [FALAR] Adam: "oi"') && !full.includes('MESTRE: Cena.'));   // o que virou resumo sai da transcrição
+  assert.ok(full.includes('MESTRE (fora do personagem): Resposta fora do personagem.'));
+  assert.ok(P.buildTurnRequest(adv(), msgs).messages[0].content.includes('MESTRE: Cena.'));
+  assert.ok(!join(P.buildTurnRequest(adv({ mature: false }), msgs)).includes('Conteúdo adulto'));
 });
 
-test('prompt: regra de voz só quando pedida; regra de idade sempre presente nas aventuras adultas', () => {
-  assert.ok(!P.systemPrompt(adv()).includes('<f>'));
-  assert.ok(P.systemPrompt(adv(), { voiceTags: true }).includes('<f>'));
-  assert.ok(P.systemPrompt(adv()).includes('nunca escreva conteúdo sexual envolvendo menores'));
+test('prompt: regras de voz, idade e vivacidade', () => {
+  assert.ok(P.systemPrompt(adv()).includes('<fala de="Nome"'));
+  assert.ok(!P.systemPrompt(adv(), { voiceTags: false }).includes('<fala'));
+  const adult = P.systemPrompt(adv());
+  assert.ok(adult.includes('nunca escreva conteúdo sexual envolvendo menores'.replace('nunca', 'Nunca')));
+  assert.ok(adult.includes('nunca "envelheça" um personagem já estabelecido como menor'));
+  assert.ok(P.systemPrompt(adv()).includes('Dois NPCs nunca falam igual'));
   assert.ok(!P.systemPrompt(adv({ mature: false })).includes('Conteúdo adulto'));
+  assert.ok(P.systemPrompt(adv({ character: { ...adv().character, age: 19 } })).includes('Idade: 19 anos'));
 });
 
-test('resumo: quando acionar e o que pedir', () => {
+test('prompt: elenco, estado, fatos, preferências e anti-repetição entram só quando existem', () => {
+  const base = P.systemPrompt(St.withDefaults(adv()));
+  for (const h of ['# Elenco', '# Estado atual', '# Fatos', '# Preferências']) assert.ok(!base.includes(h), h);
+  let a = St.withDefaults(adv());
+  a.cast = St.castUpsert({}, { name: 'Lumi', gender: 'f', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', secret: 'é espiã', relation_delta: { afeto: 20 } }, 3);
+  a.state = { ...a.state, location: 'Taverna', hp: 8, hpMax: 10, inventory: [{ name: 'Adaga', qty: 2 }] };
+  a.facts = [{ text: 'Lumi deve um favor ao Adam', i: 4 }];
+  a.prefs = { ...a.prefs, lines: ['tortura'], veils: ['cenas de sexo'], length: 'curta' };
+  const sys = P.systemPrompt(a, { msgs: [{ text: 'Lumi chega' }], openings: ['A chuva caía.'] });
+  for (const t of ['# Elenco', 'Lumi (feminino', 'jeito de falar: fala baixo', 'segredo (só você sabe', 'afeto +20', 'Local: Taverna', 'Vida do jogador: 8/10', 'Adaga x2', 'Lumi deve um favor', 'tortura', 'fora de cena', 'mais curtas', '"A chuva caía."']) assert.ok(sys.includes(t), t);
+  const req = P.buildTurnRequest(a, [{ type: 'narrator', text: 'A chuva caía sobre a vila. Depois parou.' }]);
+  assert.ok(req.system.includes('"A chuva caía sobre a vila."'));
+});
+
+test('resumo: quando acionar, o que pedir e como ler', () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ i, type: i % 2 ? 'narrator' : 'player', text: `m${i}` }));
   assert.equal(P.shouldSummarize(adv(), mk(35)), false);
   assert.equal(P.shouldSummarize(adv(), mk(36)), true);
   assert.equal(P.shouldSummarize(adv({ summarizedUpTo: 40 }), mk(60)), false);
   const req = P.buildSummaryRequest(adv({ summary: 'antes' }), mk(40));
   assert.equal(req.upTo, 20);
-  assert.ok(req.messages[0].content.includes('Resumo anterior:\nantes'));
-  assert.ok(req.messages[0].content.includes('JOGADOR: m0') && req.messages[0].content.includes('MESTRE: m19') && !req.messages[0].content.includes('m20'));
+  const c = req.messages[0].content;
+  assert.ok(c.includes('Resumo anterior:\nantes') && c.includes('2500 caracteres') && c.includes('"recap"'));
+  assert.ok(c.includes('JOGADOR: m0') && c.includes('MESTRE: m19') && !c.includes('m20'));
+  assert.deepEqual(P.parseSummary('```json\n{"summary":"Situação: x","recap":"Antes..."}\n```'), { summary: 'Situação: x', recap: 'Antes...' });
+  assert.equal(P.parseSummary('{"summary":""}'), null);
+  assert.equal(P.parseSummary('lixo'), null);
+  assert.equal(P.parseSummary({ summary: 'a'.repeat(5000) }).summary.length, 2500);
+});
+
+test('diretor: pedido leva a regra de idade e as últimas 4 mensagens; JSON solto é lido', () => {
+  const msgs = Array.from({ length: 8 }, (_, i) => ({ i, type: 'narrator', text: `texto${i}` }));
+  const req = P.buildDirectorRequest(St.withDefaults(adv()), msgs);
+  assert.equal(req.task, 'director');
+  assert.ok(req.system.includes('REGRA DE IDADE') && req.system.includes('nunca altere para cima a idade'));
+  assert.ok(req.messages[0].content.includes('texto7') && req.messages[0].content.includes('texto4') && !req.messages[0].content.includes('texto3'));
+  assert.deepEqual(P.extractJson('Claro!\n```json\n{"a":1}\n```'), { a: 1 });
+  assert.equal(P.extractJson('sem json'), null);
+  assert.equal(P.extractJson('[1,2]'), null);
 });
 
 test('turno: mensagens geradas por cada modo', () => {
@@ -158,6 +195,78 @@ test('estado: valores padrão e criação', () => {
   assert.equal(n.title, 'T');
   assert.deepEqual(n.character.attributes, { Força: 5, Destreza: -2, Inteligência: 0, Sabedoria: 0, Carisma: 2 });
   assert.equal(n.createdAt, 123);
+});
+
+test('elenco: criar, fundir, limites e relevância', () => {
+  let c = St.castUpsert({}, { name: 'Lumi Ávila', gender: 'f', look: 'cabelo vermelho', relation_delta: { afeto: 500, confianca: -500 } }, 2);
+  assert.deepEqual(Object.keys(c), ['lumi-avila']);
+  assert.deepEqual(c['lumi-avila'].relation, { afeto: 100, confianca: -100 });   // limites -100..100
+  c = St.castUpsert(c, { id: 'lumi-avila', speech: 'ri no fim', status: 'ausente', voice: { eleven: 'abc' } }, 9);
+  assert.equal(c['lumi-avila'].look, 'cabelo vermelho');
+  assert.equal(c['lumi-avila'].speech, 'ri no fim');
+  assert.equal(c['lumi-avila'].lastSeen, 9);
+  assert.equal(c['lumi-avila'].firstSeen, 2);
+  assert.equal(c['lumi-avila'].gender, 'f');
+  assert.equal(St.findInCast(c, 'Lumi').id, 'lumi-avila');
+  // edição manual trava o campo: o diretor não sobrescreve mais
+  c = St.castUpsert(c, { id: 'lumi-avila', speech: 'fala seca' }, 10, true);
+  c = St.castUpsert(c, { id: 'lumi-avila', speech: 'volta a rir', look: 'olhos verdes' }, 11);
+  assert.equal(c['lumi-avila'].speech, 'fala seca');
+  assert.equal(c['lumi-avila'].look, 'olhos verdes');       // campo não travado: o diretor pode atualizar
+  assert.equal(c['lumi-avila'].locked.join(), 'speech');
+  let a = St.withDefaults(adv());
+  for (let i = 0; i < 12; i++) a.cast = St.castUpsert(a.cast, { name: 'Npc ' + i, status: i === 3 ? 'presente' : 'ausente', relation_delta: { afeto: i } }, i);
+  const rel = St.relevantCast(a, [{ text: 'Npc 7 apareceu' }]);
+  assert.equal(rel.length, 8);
+  assert.equal(rel[0].name, 'Npc 3');            // presente vem primeiro
+  assert.ok(rel.some((x) => x.name === 'Npc 7')); // citado entra
+});
+
+test('diretor: aplica patch com limites e ignora lixo', () => {
+  let a = St.withDefaults(adv());
+  a.state = { ...a.state, hp: 8, hpMax: 10, coins: 5, inventory: [{ name: 'Adaga', qty: 1 }] };
+  const r = St.applyDirector(a, {
+    cast: [{ name: 'Lumi', gender: 'f', speech: 'ri no fim', relation_delta: { afeto: 5 } }, 'lixo', null],
+    state: { location: 'Taverna', hp_delta: -50, coins_delta: -99, inventory_add: [{ name: 'adaga', qty: 2 }, 'Corda'], inventory_remove: ['Nada'],
+      conditions_add: ['Sangrando', 'sangrando'], quests_upsert: [{ title: 'Achar a espiã' }], ambience: 'taverna', hpMax: -4 },
+    facts_add: ['Lumi deve um favor', 'lumi deve um favor', ''],
+  }, 12);
+  assert.equal(r.cast.lumi.relation.afeto, 5);
+  assert.equal(r.state.location, 'Taverna');
+  assert.equal(r.state.hp, 0);                     // nunca abaixo de 0
+  assert.equal(r.state.coins, 0);                  // nunca negativo
+  assert.deepEqual(r.state.inventory.map((i) => [i.name, i.qty]), [['Adaga', 3], ['Corda', 1]]);
+  assert.deepEqual(r.state.conditions, ['Sangrando']);
+  assert.deepEqual(r.state.quests, [{ title: 'Achar a espiã', status: 'ativa', note: '' }]);
+  assert.equal(r.state.ambience, 'taverna');
+  assert.equal(r.state.hpMax, 10);                 // hpMax inválido ignorado
+  assert.deepEqual(r.facts, [{ text: 'Lumi deve um favor', i: 12 }]);
+  // patch inválido não muda nada, e o original não é alterado
+  assert.equal(St.applyDirector(a, 'lixo').cast, a.cast);
+  assert.equal(a.state.hp, 8);
+  const hpCap = St.applyDirector(a, { state: { hp_delta: 99 } });
+  assert.equal(hpCap.state.hp, 10);                // nunca acima do máximo
+  assert.equal(St.applyDirector(a, { state: { ambience: 'lava' } }).state.ambience, '');
+  // fatos: teto de 40, fixados ficam
+  let b = St.withDefaults(adv());
+  b.facts = [{ text: 'fixo', i: 0, pinned: true }, ...Array.from({ length: 45 }, (_, i) => ({ text: 'f' + i, i: i + 1 }))];
+  const f = St.applyDirector(b, { facts_add: ['novo'] }, 99).facts;
+  assert.equal(f.length, 40);
+  assert.ok(f.some((x) => x.text === 'fixo') && f.some((x) => x.text === 'novo'));
+  // elenco acima de 60 vai para o arquivo
+  let c = St.withDefaults(adv());
+  for (let i = 0; i < 61; i++) c.cast = St.castUpsert(c.cast, { name: 'N' + i, status: 'ausente' }, i);
+  const big = St.applyDirector(c, { cast: [{ name: 'Chegou', status: 'presente' }] }, 100);
+  assert.equal(Object.keys(big.cast).length, 60);
+  assert.ok(big.castArchive['n0'] && big.cast.chegou);
+});
+
+test('estado: aventura antiga ganha os campos novos sem migração', () => {
+  const a = St.withDefaults(adv());
+  assert.deepEqual([a.cast, a.facts, a.recap, a.state.inventory, a.prefs.lines], [{}, [], '', [], []]);
+  assert.equal(a.prefs.autoSheet, true);
+  assert.equal(St.newAdventure({ title: 't', premise: 'p', charName: 'N', charAge: '19' }, 'i').character.age, 19);
+  assert.equal(St.newAdventure({ title: 't', premise: 'p', charName: 'N' }, 'i').character.age, undefined);
 });
 
 test('backup: ida e volta e validação', () => {

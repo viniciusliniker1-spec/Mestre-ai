@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
-const CORE = ['dice', 'tags', 'speech', 'prompt', 'turn', 'state', 'backup'];
+const CORE = ['dice', 'tags', 'speech', 'state', 'prompt', 'turn', 'backup'];
 const safeJs = (s) => s.replace(/<\/script/gi, '<\\/script');
 
 const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">

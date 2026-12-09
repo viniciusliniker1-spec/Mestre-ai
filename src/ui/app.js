@@ -12,14 +12,34 @@
   const setPref = (k, v) => { try { localStorage.setItem('mestre-ia:' + k, JSON.stringify(v)); } catch {} };
   const hasTTS = () => !!P.tts;
 
-  /* ---------- Resumo automático ---------- */
+  /* ---------- Cor de cada personagem ---------- */
+  const colorFor = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 62% 68%)`; };
+
+  /* ---------- Memória: resumo reescrito + "Anteriormente" ---------- */
   async function maybeSummarize(a, msgs) {
     if (!P.canPlay || !PR.shouldSummarize(a, msgs)) return;
     const req = PR.buildSummaryRequest(a, msgs);
     try {
-      const text = (await P.llm.complete(req, { tier: 'quick' })).trim();
-      if (text) { a.summary = text; a.summarizedUpTo = req.upTo; await P.store.patch(a.id, { summary: a.summary, summarizedUpTo: req.upTo }); }
+      const r = PR.parseSummary(await P.llm.json(req, { tier: 'quick' }));
+      if (!r) return;
+      a.summary = r.summary; a.summarizedUpTo = req.upTo;
+      const patch = { summary: a.summary, summarizedUpTo: req.upTo };
+      if (r.recap) { a.recap = r.recap; a.recapAt = msgs.length; patch.recap = a.recap; patch.recapAt = a.recapAt; }
+      await P.store.patch(a.id, patch);
     } catch (e) { /* o resumo é opcional: tenta de novo na próxima jogada */ }
+  }
+
+  /* ---------- Diretor de cena: atualiza elenco, ficha e fatos depois de cada resposta ---------- */
+  async function runDirector(a, msgs) {
+    if (!P.canPlay || a.prefs.autoSheet === false) return;
+    try {
+      const patch = await P.llm.json(PR.buildDirectorRequest(a, msgs), { tier: 'quick' });
+      const r = ST.applyDirector(a, PR.extractJson(JSON.stringify(patch)) || patch, msgs.length - 1);
+      Object.assign(a, r);
+      if (S.cur && S.cur.id === a.id) Object.assign(S.cur, r);
+      await P.store.patch(a.id, { cast: r.cast, castArchive: r.castArchive, state: r.state, facts: r.facts });
+      paintCastCount();
+    } catch (e) { /* o jogo segue sem atualizar a ficha */ }
   }
 
   /* ---------- Lista e abertura ---------- */
@@ -61,9 +81,9 @@
     $('#main').innerHTML = `
     <div class="top"><button class="btn ghost menu" id="menuBtn" aria-label="Aventuras">☰</button>
       <h2></h2><span class="tag" id="t-char"></span><span class="tag" id="t-mat"></span>
+      <button class="btn ghost" id="castBtn">👥 Elenco</button>
       <span class="voice" id="voiceBox" hidden>
         <button class="btn ghost" id="narrBtn" title="Ler as respostas do mestre em voz alta"></button>
-        <select id="voiceSel" aria-label="Voz"></select>
         <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
       </span>
       <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
@@ -91,6 +111,7 @@
     $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
     $('#stopBtn').onclick = () => S.ctl && S.ctl.abort();
     $('#undoBtn').onclick = undo;
+    $('#castBtn').onclick = openCast; paintCastCount();
     armDelete($('#delBtn'));
     setupVoice();
     setMode(S.mode); setBusy(S.busy); scroll(true);
@@ -139,10 +160,20 @@
     }
     $('#colx').append(d); return d;
   }
+  // Texto do narrador com as falas nomeadas, cada uma na cor do personagem
+  function fillNarr(node, text) {
+    node.textContent = '';
+    for (const p of T.parse(text)) {
+      if (p.kind === 'text') { node.append(document.createTextNode(p.text)); continue; }
+      const sp = el('span', 'fala'); sp.style.setProperty('--c', colorFor(p.who || '?'));
+      if (p.who) sp.append(el('span', 'who', p.who), document.createTextNode(' '));
+      sp.append(document.createTextNode(p.text)); node.append(sp);
+    }
+  }
   // Texto do narrador; o botão de rolagem só aparece na última mensagem (withButton)
   function renderNarr(node, text, withButton) {
     const roll = T.parseRoll(text, ATTRS);
-    node.textContent = T.plain(text);
+    fillNarr(node, text);
     if (roll && withButton) {
       const { sides, attribute, reason } = roll;
       const b = el('button', 'rollreq', `🎲 Rolar d${sides}${attribute ? ' · ' + attribute : ''}${reason ? ' — ' + reason : ''}`);
@@ -200,7 +231,8 @@
       if (P.store.addMany) await P.store.addMany(a.id, added); else for (const m of added) await P.store.add(a.id, m);
       a.updatedAt = Date.now();
       await P.store.patch(a.id, { updatedAt: a.updatedAt });
-      maybeSummarize(a, S.msgs).then(refreshList);
+      const snapshot = S.msgs.slice();
+      (isAsk ? Promise.resolve() : runDirector(a, snapshot)).then(() => maybeSummarize(a, snapshot)).then(refreshList);
     } catch (e) {
       live.remove();
       nodes.forEach((n) => n.remove()); S.msgs.length = base;
@@ -237,12 +269,15 @@
   });
 
   /* ---------- Voz: narração e ditado ---------- */
-  const voiceName = () => pref('voice', P.tts && P.tts.voices[0] ? P.tts.voices[0].id : undefined);
+  const DEFAULT_VOICES = { narrator: 'buttery', female: 'airy', male: 'rounded' };
+  const voiceMap = () => ({ narrator: pref('vN', DEFAULT_VOICES.narrator), female: pref('vF', DEFAULT_VOICES.female), male: pref('vM', DEFAULT_VOICES.male) });
   async function speakText(text) {
     if (!hasTTS()) return;
-    const segs = SP.segments(text, { maxChars: P.tts.maxChars, merge: P.tts.merge });
+    const cast = S.cur ? S.cur.cast : {};
+    const segs = SP.segments(text, { maxChars: P.tts.maxChars, merge: P.tts.merge, genderFor: (w) => { const c = w && ST.findInCast(cast, w); return c && c.gender !== 'n' ? c.gender : undefined; } });
+    for (const g of segs) { const c = g.who && ST.findInCast(cast, g.who); if (c && c.voice) g.pick = c.voice; }
     if (!segs.length) return;
-    try { await P.tts.speak(segs, { voice: voiceName(), rate: pref('rate', 1) }); }
+    try { await P.tts.speak(segs, { voices: voiceMap(), rate: pref('rate', 1) }); }
     catch (e) {
       if (e && e.code === 'not_granted') { P.tts = null; const v = $('#voiceBox'); if (v) v.hidden = true; }
       else if (e && e.code === 'busy') vnote('Pare o ditado para ouvir a narração.');
@@ -284,16 +319,12 @@
   function setupVoice() {
     if (hasTTS()) {
       $('#voiceBox').hidden = false;
-      const nb = $('#narrBtn'), vs = $('#voiceSel'), rs = $('#rateSel');
-      const voices = P.tts.voices;
-      vs.hidden = !voices.length; rs.hidden = !P.tts.rate;
-      for (const v of voices) { const o = el('option', '', v.label); o.value = v.id; vs.append(o); }
-      if (voices.length) vs.value = voiceName();
+      const nb = $('#narrBtn'), rs = $('#rateSel');
+      rs.hidden = !P.tts.rate;
       rs.value = String(pref('rate', 1));
       const paint = () => { nb.textContent = S.narrate ? '🔊 Narração ligada' : '🔇 Narração desligada'; };
       paint();
       nb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); S.narrate = !S.narrate; setPref('narrate', S.narrate); if (!S.narrate) stopVoice(); paint(); };
-      vs.onchange = () => setPref('voice', vs.value);
       rs.onchange = () => { setPref('rate', +rs.value); if (P.tts.setRate) P.tts.setRate(+rs.value); };
     }
     if (P.stt) {
@@ -324,6 +355,84 @@
       if (state === 'idle' && reason === 'upstream_error') vnote('O microfone falhou. Tente de novo.');
     });
   }
+
+  /* ---------- Elenco ---------- */
+  const castList = () => Object.values(S.cur.cast).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  function paintCastCount() { const b = $('#castBtn'); if (b && S.cur) { const n = Object.keys(S.cur.cast).length; b.textContent = n ? `👥 Elenco (${n})` : '👥 Elenco'; } }
+  const GEN = { f: 'feminino', m: 'masculino', n: 'neutro' };
+  function meter(label, v) {
+    const w = el('div', 'meter'); w.title = `${label}: ${v > 0 ? '+' : ''}${v}`;
+    const bar = el('span', 'bar'), fill = el('i'); fill.style.width = Math.abs(v) / 2 + '%'; fill.style.setProperty('--sign', v >= 0 ? 'var(--say)' : 'var(--dice)');
+    if (v < 0) { fill.style.left = 'auto'; fill.style.right = '50%'; } bar.append(fill);
+    w.append(el('small', '', label), bar); return w;
+  }
+  async function saveCast(entry) {
+    S.cur.cast = ST.castUpsert(S.cur.cast, entry, S.msgs.length, true);
+    await P.store.patch(S.cur.id, { cast: S.cur.cast });
+    paintCastCount(); renderCastDialog();
+  }
+  function castCard(c) {
+    const card = el('div', 'card' + (c.status === 'morto' ? ' dead' : ''));
+    const top = el('div', 'card-top');
+    const ini = el('span', 'ini', (c.name || '?')[0].toUpperCase()); ini.style.background = colorFor(c.name);
+    const head = el('div'); head.append(el('b', '', c.name), el('small', '', [GEN[c.gender], c.ageBand, c.status].filter(Boolean).join(' · ')));
+    top.append(ini, head);
+    card.append(top);
+    if (c.look) card.append(el('div', 'look', c.look));
+    const ms = el('div', 'meters'); ms.append(meter('Afeto', c.relation?.afeto || 0), meter('Confiança', c.relation?.confianca || 0)); card.append(ms);
+    if (c.speech) card.append(el('div', 'hint', 'Fala: ' + c.speech));
+    if (c.secret) {
+      const row = el('div', 'hint', 'Segredo: ???'), rb = el('button', 'listen', 'Revelar');
+      rb.onclick = () => { const shown = rb.dataset.on; rb.dataset.on = shown ? '' : '1'; row.firstChild.textContent = shown ? 'Segredo: ???' : 'Segredo: ' + c.secret; rb.textContent = shown ? 'Revelar' : 'Esconder'; };
+      row.append(' ', rb); card.append(row);
+    }
+    const acts = el('div', 'card-acts');
+    if (hasTTS()) { const lb = el('button', 'listen', '🔊 Ouvir voz'); lb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); speakText(`<fala de="${c.name}" g="${c.gender}">Olá, eu sou ${c.name}.</fala>`); }; acts.append(lb); }
+    const eb = el('button', 'listen', 'Editar'); acts.append(eb); card.append(acts);
+    eb.onclick = () => {
+      const f = el('div', 'edit');
+      const fld = (label, key, val) => { const l = el('label', '', label), i = el('input'); i.type = 'text'; i.value = val || ''; i.dataset.k = key; l.append(i); f.append(l); return i; };
+      fld('Nome', 'name', c.name); fld('Aparência', 'look', c.look); fld('Jeito de falar', 'speech', c.speech);
+      const gl = el('label', '', 'Gênero'), gs = el('select'); gs.dataset.k = 'gender';
+      for (const k of ['f', 'm', 'n']) { const o = el('option', '', GEN[k]); o.value = k; gs.append(o); } gs.value = c.gender; gl.append(gs); f.append(gl);
+      let vi = null;
+      if (hasTTS() && P.tts.voices.length) {
+        const vl = el('label', '', 'Voz própria'); vi = el('select'); const o0 = el('option', '', 'padrão do gênero'); o0.value = ''; vi.append(o0);
+        for (const v of P.tts.voices) { const o = el('option', '', v.label); o.value = v.id; vi.append(o); } vi.value = c.voice?.claude || ''; vl.append(vi); f.append(vl);
+      } else if (hasTTS() && P.tts.kind === 'eleven') {
+        const vl = el('label', '', 'ID da voz na ElevenLabs (vazio = padrão)'); vi = el('input'); vi.type = 'text'; vi.value = c.voice?.eleven || ''; vl.append(vi); f.append(vl);
+      }
+      const sv = el('button', 'btn', 'Salvar'); f.append(sv); card.append(f); eb.hidden = true;
+      sv.onclick = () => {
+        const entry = { id: c.id };
+        f.querySelectorAll('[data-k]').forEach((i) => { entry[i.dataset.k] = i.value; });
+        if (vi) entry.voice = P.tts.voices.length ? { claude: vi.value || undefined } : { eleven: vi.value.trim().replace(/[^A-Za-z0-9]/g, '') || undefined };
+        saveCast(entry);
+      };
+    };
+    return card;
+  }
+  function renderCastDialog() {
+    const box = $('#cast-body'); box.replaceChildren();
+    const auto = el('div', 'checkline'), cb = el('input'); cb.type = 'checkbox'; cb.checked = S.cur.prefs.autoSheet !== false;
+    cb.onchange = async () => { S.cur.prefs = { ...S.cur.prefs, autoSheet: cb.checked }; await P.store.patch(S.cur.id, { prefs: S.cur.prefs }); };
+    auto.append(cb, document.createTextNode(' Atualizar ficha e elenco automaticamente')); box.append(auto);
+    if (hasTTS() && P.tts.voices.length) {
+      const vb = el('div', 'opts'); vb.append(el('span', '', 'Vozes padrão:'));
+      for (const [key, label] of [['narrator', 'Narrador'], ['female', 'Mulheres'], ['male', 'Homens']]) {
+        const sel = el('select'); sel.setAttribute('aria-label', label);
+        for (const v of P.tts.voices) { const o = el('option', '', `${label}: ${v.label}`); o.value = v.id; sel.append(o); }
+        const pk = { narrator: 'vN', female: 'vF', male: 'vM' }[key]; sel.value = pref(pk, DEFAULT_VOICES[key]);
+        sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
+      }
+      box.append(vb);
+    }
+    const list = castList();
+    if (!list.length) box.append(el('div', 'hint', 'Os personagens aparecem aqui conforme entram na história.'));
+    const grid = el('div', 'cards'); for (const c of list) grid.append(castCard(c)); box.append(grid);
+  }
+  function openCast() { renderCastDialog(); $('#cast').showModal(); }
+  $('#cast-close').onclick = () => $('#cast').close();
 
   /* ---------- Backup ---------- */
   const note = (t) => { $('#bk-note').textContent = t; };

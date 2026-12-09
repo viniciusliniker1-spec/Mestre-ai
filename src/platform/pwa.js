@@ -71,7 +71,7 @@
   const emit = (state) => ttsHandlers.forEach((h) => h({ state }));
   const endPlayback = () => { const f = player.onended; player.onended = null; player.pause(); if (f) f(); };
   async function clip(seg) {
-    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.text, voice: seg.voice }) });
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.text, voice: seg.voice, voiceId: seg.pick && seg.pick.eleven }) });
     if (!r.ok) throw { code: 'upstream_error', message: (await r.json().catch(() => ({}))).error || 'falha na voz' };
     return URL.createObjectURL(await r.blob());
   }
@@ -138,12 +138,11 @@
 
   const P = (MI.platform = {
     name: 'pwa',
-    caps: { voiceTags: false },
+    caps: { voiceTags: true },
     store, llm, tts: null, stt: sttApi, files: filesApi,
     async init() {
       const st = await j('/api/status', 'GET');
       P.tts = st.tts ? ttsApi : null;
-      P.caps.voiceTags = !!st.tts;   // sem ElevenLabs não há por que marcar as falas
       P.canPlay = true;
       return st.provider === 'mock'
         ? { status: '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.', warn: true, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' }

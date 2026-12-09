@@ -63,7 +63,12 @@
     kind: 'claude', maxChars: 1800, merge: false,
     voices: [{ id: 'buttery', label: 'Voz 1' }, { id: 'airy', label: 'Voz 2' }, { id: 'glassy', label: 'Voz 3' }, { id: 'rounded', label: 'Voz 4' }],
     rate: true,
-    speak: (segments, o = {}) => tts.speak(segments.map((s) => ({ text: s.text.slice(0, 2000) })), { voice: o.voice, rate: o.rate, language: 'pt-BR' }),
+    // Cada trecho vira uma linha com a voz do seu personagem: a do NPC (se escolhida) ou a padrão do gênero.
+    speak: (segments, o = {}) => {
+      const map = o.voices || {};
+      const lines = segments.map((s) => ({ text: s.text.slice(0, 2000), voice: (s.pick && s.pick.claude) || map[s.voice] || 'buttery' }));
+      return tts.speak(lines, { rate: o.rate, language: 'pt-BR' });
+    },
     stop: () => tts.stop().catch(() => {}),
     setRate: (r) => { if (tts.setRate) tts.setRate(r); },
     onState: (h) => tts.onState(h),
@@ -79,7 +84,7 @@
 
   const P = (MI.platform = {
     name: 'artifact',
-    caps: { voiceTags: false },
+    caps: { voiceTags: true },
     store, llm, tts: null, stt: null, files: null,
     async init() {
       [db, sample, downloads, dict, tts] = await Promise.all([use('db'), use('sample'), use('downloads'), use('dictation'), use('tts')]);

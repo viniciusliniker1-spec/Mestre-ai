@@ -1,4 +1,4 @@
-// Texto -> trechos de voz. Cada trecho tem uma voz: 'narrator' ou 'female' (falas <f>).
+// Texto -> trechos de voz. Cada trecho tem voz ('narrator', 'female' ou 'male') e quem fala (who).
 (function (root) {
   const MI = (root.MI = root.MI || {});
   const tags = root.MI.tags || (typeof require !== 'undefined' ? require('./tags.js') : null);
@@ -20,16 +20,20 @@
     const maxChars = opts.maxChars || 1800, limit = opts.limit || 100;
     let segs = [];
     for (const piece of tags.parse(text)) {
-      const voice = piece.kind === 'fem' ? 'female' : 'narrator';
+      const speech = piece.kind === 'speech';
+      const who = speech ? piece.who : '';
+      // o elenco manda no gênero quando o personagem é conhecido (opts.genderFor)
+      const g = speech ? ((opts.genderFor && opts.genderFor(who)) || piece.g) : 'n';
+      const voice = g === 'f' ? 'female' : g === 'm' ? 'male' : 'narrator';
       for (const p of piece.text.split(/\n+/).map((s) => s.trim()).filter(Boolean)) {
-        for (const part of splitLong(p, maxChars)) segs.push({ voice, text: part });
+        for (const part of splitLong(p, maxChars)) segs.push({ voice, who, text: part });
       }
     }
     if (opts.merge) {
       const merged = [];
       for (const s of segs) {
         const prev = merged[merged.length - 1];
-        if (prev && prev.voice === s.voice && prev.text.length + 2 + s.text.length <= maxChars) prev.text += '\n\n' + s.text;
+        if (prev && prev.voice === s.voice && prev.who === s.who && prev.text.length + 2 + s.text.length <= maxChars) prev.text += '\n\n' + s.text;
         else merged.push({ ...s });
       }
       segs = merged;

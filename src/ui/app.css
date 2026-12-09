@@ -106,3 +106,22 @@ label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
   .menu-only{display:flex}
   .narr{font-size:18px}
 }
+.fala{color:var(--c,var(--say))}
+.fala .who{font:600 11px var(--ui);text-transform:uppercase;letter-spacing:.08em;margin-right:2px;opacity:.9}
+.cards{display:grid;gap:10px;margin-top:10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2)}
+.card.dead{opacity:.55}
+.card-top{display:flex;gap:10px;align-items:center}
+.card-top b{display:block}.card-top small{color:var(--muted)}
+.ini{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#101010;font-weight:700;flex:none}
+.look{margin:8px 0 4px;color:var(--text);font-size:14px}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.meter small{display:block;color:var(--muted);font-size:11px}
+.bar{position:relative;display:block;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted)}
+.bar i{position:absolute;top:0;bottom:0;left:50%;background:var(--sign,var(--say))}
+.card .hint{padding:2px 0}
+.card-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.edit{margin-top:8px}.edit .btn{margin-top:10px}
+#cast{width:min(640px,94vw)}
+@media (max-width:760px){.top .btn{padding:6px 10px}}

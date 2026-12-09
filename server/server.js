@@ -102,14 +102,15 @@ async function* sseEvents(body) {
 async function* mockStream(messages, task) {
   const content = messages[messages.length - 1]?.content || '';
   let text;
-  if (task === 'summary') text = 'Resumo de teste: o herói explorou a névoa e ouviu uma voz feminina.';
+  if (task === 'summary') text = JSON.stringify({ summary: 'Situação: teste. Relações: nenhuma. Pendências: nenhuma.', recap: 'Anteriormente, na névoa...' });
+  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', ambience: 'chuva' } });
   else {
     const t = content.split('# Sua tarefa')[0];
     const last = [...t.matchAll(/\[(PERGUNTAR|DADOS|FALAR|AGIR|INÍCIO)\]/g)].pop();
     const kind = last ? last[1] : '';
     if (kind === 'PERGUNTAR') text = 'Como Mestre: (modo de teste, sem IA conectada) você percebe o que um aventureiro atento perceberia.';
     else if (kind === 'DADOS') text = 'O resultado dos dados se reflete na cena: o destino responde ao seu esforço. (modo de teste)';
-    else text = 'A névoa se abre diante de você.\n\n<f>— Quem está aí? — sussurra uma mulher, ao longe.</f>\n\nO mundo aguarda sua próxima decisão. (modo de teste: configure uma chave de API no .env)\n\n[[ROLAR d20 Percepção | notar algo escondido nas sombras]]';
+    else text = 'A névoa se abre diante de você.\n\n<fala de="Lumi" g="f">— Quem está aí? — sussurra uma mulher, ao longe.</fala>\n\nO mundo aguarda sua próxima decisão. (modo de teste: configure uma chave de API no .env)\n\n[[ROLAR d20 Percepção | notar algo escondido nas sombras]]';
   }
   for (const w of text.split(/(\s+)/)) { yield w; await new Promise((r) => setTimeout(r, 5)); }
 }
@@ -134,7 +135,8 @@ async function handleTTS(req, res) {
   if (!ELEVEN_KEY) return json(res, 503, { error: 'ElevenLabs não configurado no .env.' });
   const b = await readBody(req);
   const text = String(b.text || '').replace(/<\/?f>/gi, '').trim().slice(0, 2500);
-  const voice = VOICES[b.voice] || VOICES.narrator;
+  const own = typeof b.voiceId === 'string' && /^[A-Za-z0-9]{10,40}$/.test(b.voiceId) ? b.voiceId : '';
+  const voice = own || VOICES[b.voice] || VOICES.narrator;
   if (!text || !voice) return json(res, 400, { error: 'Texto ou voz ausente.' });
   const key = crypto.createHash('sha1').update([voice, ELEVEN_MODEL, text].join('|')).digest('hex');
   const cacheFile = path.join(DATA_DIR, 'tts-cache', key + '.mp3');

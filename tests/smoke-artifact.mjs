@@ -29,14 +29,16 @@ const fake = () => {
       get: async () => ({ exists: docs.has(p), data: () => docs.get(p) }),
     }),
   };
+  const DIRECTOR = { cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', want: 'achar o irmão', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', ambience: 'chuva' } };
   const reply = (input) => {
+    if (input.includes('DIRETOR DE CENA')) return JSON.stringify(DIRECTOR);
+    if (input.includes('Reescreva o resumo desta sessão')) return JSON.stringify({ summary: 'Situação: x. Relações: y. Pendências: z.', recap: 'Anteriormente, na taverna...' });
     const t = input.split('# Sua tarefa')[0];
-    if (input.startsWith('Resuma esta sessão')) return 'Resumo de teste.';
     const last = [...t.matchAll(/\[(PERGUNTAR|DADOS|FALAR|AGIR|INÍCIO)\]/g)].pop();
     const k = last ? last[1] : '';
     if (k === 'PERGUNTAR') return 'Como Mestre: há cinco pessoas na sala.';
     if (k === 'DADOS') return 'Os dados decidem a cena e a chuva aperta.';
-    return 'A chuva bate nas janelas da taverna.\n\nUm estranho levanta o olhar.\n\n[[ROLAR d20 Percepção | notar a faca na mesa]]';
+    return 'A chuva bate nas janelas da taverna.\n\n<fala de="Lumi" g="f">— Você demorou.</fala>\n\nUm estranho levanta o olhar.\n\n[[ROLAR d20 Percepção | notar a faca na mesa]]';
   };
   const sample = async (input, o = {}) => {
     W.__calls.push(input);
@@ -49,9 +51,9 @@ const fake = () => {
     }
     return { text, truncated: false };
   };
-  sample.json = async () => ({});
+  sample.json = async (input) => JSON.parse(reply(input));
   const dictation = { start: async () => {}, stop: async () => {}, onPartial() {}, onFinal() {}, onState() {} };
-  const tts = { speak: async () => {}, stop: async () => {}, onState() {}, setRate() {} };
+  const tts = { speak: async (lines, o) => { W.__spoken = (W.__spoken || []).concat([{ lines, o }]); }, stop: async () => {}, onState() {}, setRate() {} };
   const downloads = { save: async ({ filename, data }) => { W.__saved.push({ filename, data }); return { status: 'saved' }; } };
   W.claude = { use: async (n) => ({ db, sample, downloads, dictation, tts })[n] || null };
 };
@@ -76,6 +78,9 @@ try {
     await p.waitForFunction(() => window.__saved.length > 0);
     return p.evaluate(() => window.__saved.at(-1).data);
   } });
+  const voices = await page.evaluate(() => [...new Set((window.__spoken || []).flatMap((x) => x.lines.map((l) => l.voice)))]);
+  if (!(voices.includes('buttery') && voices.includes('airy'))) throw new Error('vozes por personagem não chegaram ao tts: ' + voices);
+  console.log('  ✓ narração com vozes diferentes por personagem:', voices.join(', '));
   console.log('artefato: backup real');
   await page.evaluate(() => { window.__calls.length = 0; });
   await realBackup(page, { lastRequestSize: () => page.evaluate(() => new TextEncoder().encode(window.__calls.at(-1)).length) });
