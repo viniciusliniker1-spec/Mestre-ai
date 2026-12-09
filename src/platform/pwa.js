@@ -152,7 +152,7 @@
   let deferredInstall = null;
   function setupInstall() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').catch(() => {});
     }
     const btn = document.getElementById('installBtn'), note = document.getElementById('installNote');
     if (!btn) return;
@@ -172,7 +172,7 @@
     caps: { voiceTags: true },
     store, llm, tts: null, stt: sttApi, files: filesApi,
     async init() {
-      const st = await j('/api/status', 'GET');
+      const st = P.fetchStatus ? await P.fetchStatus() : await j('/api/status', 'GET');
       const browser = MI.browserTTS && MI.browserTTS.create();
       ttsApi.fallback = browser;
       P.engines = [st.tts && { id: 'eleven', label: 'ElevenLabs', tts: ttsApi }, browser && { id: 'browser', label: 'Voz do navegador (Google/Microsoft)', tts: browser }].filter(Boolean);

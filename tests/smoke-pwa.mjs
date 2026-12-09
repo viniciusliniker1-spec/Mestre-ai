@@ -87,7 +87,7 @@ try {
   console.log('pwa: manifest, ícones, service worker');
   const man = await (await fetch(base + '/manifest.webmanifest')).json();
   if (!man.name || !man.icons?.length || man.display !== 'standalone') throw new Error('manifest inválido');
-  for (const ic of man.icons) if (!(await fetch(base + ic.src)).ok) throw new Error('ícone ausente ' + ic.src);
+  for (const ic of man.icons) if (!(await fetch(new URL(ic.src, base + "/"))).ok) throw new Error('ícone ausente ' + ic.src);
   await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 8000 });
   const cached = await page.evaluate(async () => { const out = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) out.push(new URL(r.url).pathname); return out; });
   if (cached.some((u) => u.startsWith('/api'))) throw new Error('/api no cache: ' + cached);

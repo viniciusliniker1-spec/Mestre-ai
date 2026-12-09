@@ -42,6 +42,20 @@ Abra o endereço https gerado. O login funciona por cookie, então o app instala
 **Nuvem** (Railway, Render, Fly): publique a pasta, defina as variáveis do `.env` no painel,
 `HOST=0.0.0.0`, `PASSWORD` forte e um **disco persistente** montado em `DATA_DIR`. Sem disco, as aventuras somem a cada deploy.
 
+## Versão GitHub Pages (sem servidor)
+
+O `npm run build` também gera `docs/app/`, uma versão que roda só no navegador:
+as aventuras ficam no aparelho (IndexedDB) e a IA é chamada direto do navegador.
+
+1. No GitHub: Settings > Pages > Source: **Deploy from a branch**, escolha a branch e a pasta **/docs**.
+2. Abra `https://<seu-usuario>.github.io/Mestre-ai/app/`.
+3. Toque em **Conectar IA** e coloque a chave (Claude, OpenRouter ou outra API compatível). A chave fica só naquele aparelho.
+4. Instale pelo botão **Instalar app** (Chrome/Edge) ou Compartilhar > Adicionar à Tela de Início (iPhone).
+
+Limites: sem voz da ElevenLabs (usa a voz do navegador), sem senha de acesso e cada aparelho tem as suas aventuras.
+Para levar as aventuras de um aparelho para outro, use Exportar backup e Importar.
+Depois de mudar o código, rode `npm run build` e faça commit da pasta `docs/`.
+
 ## Instalar como app
 
 Chrome/Edge: botão **Instalar app** na barra lateral. iPhone: Compartilhar > Adicionar à Tela de Início.

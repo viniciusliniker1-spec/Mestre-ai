@@ -1,0 +1,2439 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mestre IA</title>
+<meta name="theme-color" content="#0e1114">
+<meta name="description" content="RPG de texto com mestre de IA">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mestre IA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  color-scheme:dark;
+  --bg:#0e1114; --panel:#151a1f; --panel2:#1c2229; --line:#29313a;
+  --text:#e9e6df; --muted:#97a0aa; --lamp:#e5a94f; --lamp-ink:#241703;
+  --say:#6fc9a4; --ask:#7db4e8; --dice:#ea7676; --danger:#ff8f8f;
+  --ui:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --prose:'Newsreader',Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--ui);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;
+  padding-left:env(safe-area-inset-left,0px)}
+.brand{padding:20px 18px 6px;font:600 26px/1 var(--prose);letter-spacing:.01em;color:var(--lamp)}
+.status{padding:4px 18px 14px;font-size:12px;color:var(--muted)}
+.status.warn{color:var(--lamp)}
+.list{flex:1;overflow:auto;padding:4px 10px}
+.item{width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:10px;padding:10px 12px;margin-bottom:4px;display:block}
+.item:hover{background:var(--panel2)}
+.item.active{background:var(--panel2);border-color:var(--line)}
+.item b{display:block;font-weight:600}
+.item small{color:var(--muted)}
+.hint{padding:12px;color:var(--muted);font-size:13px}
+.btn{background:var(--lamp);color:var(--lamp-ink);border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.ghost:hover{color:var(--text)}
+.btn.danger{color:var(--danger);border-color:#5b2a2a}
+aside>.btn{margin:10px}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.top{display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h2{margin:0;font:600 20px/1.2 var(--prose);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.top .btn{padding:6px 12px;font-weight:500}
+.menu{display:none}
+.menu-only{display:none}
+.side-foot{padding:8px 10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+.side-foot .btn{padding:6px 10px;font-size:13px;font-weight:500;flex:1}
+#bk-note{padding:0 12px 8px;font-size:12px;color:var(--muted)}
+#bk-text{height:240px;font:12px/1.4 ui-monospace,Menlo,monospace}
+.voice{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.voice select{width:auto;padding:4px 8px;font-size:13px}
+.mic{min-width:46px;padding:10px 12px}
+.mic.rec{background:var(--dice);color:#2e0707;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}
+.listen{background:none;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:2px 10px;font-size:12px;margin-top:8px}
+.listen:hover{color:var(--text)}
+.checkline{display:flex;gap:8px;align-items:center;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.checkline input{width:auto}
+.log{flex:1;overflow:auto;padding:24px 0}
+.col{max-width:780px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.msg{margin:0 0 18px}
+.narr{white-space:pre-wrap;font:400 19px/1.75 var(--prose);overflow-wrap:anywhere}
+.me{margin-left:auto;max-width:88%;width:fit-content;padding:8px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.k{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:2px}
+.me.say .k{color:var(--say)} .me.act .k{color:var(--lamp)} .me.ask .k{color:var(--ask)}
+.master{padding:10px 14px;border-left:3px solid var(--ask);background:#7db4e812;border-radius:0 10px 10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.master .k{color:var(--ask)}
+.dicewrap{text-align:center}
+.dice{display:inline-block;padding:7px 14px;border-radius:10px;background:#ea767614;border:1px solid #ea767659;color:#ffd6d6;font-weight:600;font-variant-numeric:tabular-nums}
+.rollreq{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:8px 14px;border-radius:10px;border:1px dashed var(--dice);background:transparent;color:#ffd6d6;font:500 15px var(--ui)}
+.rollreq:hover{background:#ea767620}
+.live::after{content:"▍";color:var(--lamp);animation:blink 1s steps(2) infinite}
+.think{color:var(--muted);font-style:italic}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.live::after{animation:none}}
+.err{color:var(--danger);padding:10px 14px;border:1px solid #5b2a2a;border-radius:10px;background:#2a1517}
+.composer{border-top:1px solid var(--line);background:var(--panel);padding-block:12px 14px}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;border-radius:99px}
+.tab:hover{color:var(--text)}
+.tab.on{color:#101010;border-color:transparent;font-weight:600}
+.tab.on[data-m=say]{background:var(--say)} .tab.on[data-m=act]{background:var(--lamp)}
+.tab.on[data-m=ask]{background:var(--ask)} .tab.on[data-m=roll]{background:var(--dice)}
+.opts{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea,input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
+textarea:focus,input:focus,select:focus{border-color:var(--lamp)}
+textarea{resize:none;min-height:46px;max-height:160px;display:block}
+.opts select,.opts input{width:auto;padding:6px 10px}.opts input[type=number]{width:72px}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);padding:24px 16px}
+.empty h2{font:600 30px/1.2 var(--prose);color:var(--text);margin:0 0 8px;text-wrap:balance}
+.empty p{margin:0 0 18px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,94vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 6px;font:600 22px var(--prose)}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.attrs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.attrs label{margin:0;text-align:center;font-size:12px}
+.attrs input{text-align:center;padding:8px 4px}
+.check{display:flex;gap:10px;align-items:center;margin-top:14px}
+.check input{width:auto}.check label{margin:0;color:var(--text);font-size:15px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);z-index:5;transform:translateX(-102%);transition:transform .2s}
+  aside.open{transform:none}
+  .menu{display:inline-block}
+  .menu-only{display:flex}
+  .narr{font-size:18px}
+}
+.fala{color:var(--c,var(--say))}
+.fala .who{font:600 11px var(--ui);text-transform:uppercase;letter-spacing:.08em;margin-right:2px;opacity:.9}
+.cards{display:grid;gap:10px;margin-top:10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2)}
+.card.dead{opacity:.55}
+.card-top{display:flex;gap:10px;align-items:center}
+.card-top b{display:block}.card-top small{color:var(--muted)}
+.ini{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#101010;font-weight:700;flex:none}
+.look{margin:8px 0 4px;color:var(--text);font-size:14px}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.meter small{display:block;color:var(--muted);font-size:11px}
+.bar{position:relative;display:block;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted)}
+.bar i{position:absolute;top:0;bottom:0;left:50%;background:var(--sign,var(--say))}
+.card .hint{padding:2px 0}
+.card-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.edit{margin-top:8px}.edit .btn{margin-top:10px}
+#cast{width:min(640px,94vw)}
+@media (max-width:760px){.top .btn{padding:6px 10px}}
+
+/* ---- Fase 3: layout em colunas, cena, painel, dados ---- */
+@property --tint{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --wx{syntax:'<color>';inherits:true;initial-value:transparent}
+main{min-width:0}
+.game{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.stage{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;
+  background:linear-gradient(180deg,var(--tint),transparent 340px),linear-gradient(0deg,var(--wx),transparent 240px);transition:--tint .9s,--wx .9s}
+.stage[data-time=dia]{--tint:#e5a94f14}.stage[data-time=tarde]{--tint:#c8602a26}
+.stage[data-time=noite]{--tint:#1b2a4a66}.stage[data-time=madrugada]{--tint:#3a2f6b4d}
+.stage[data-weather=chuva]{--wx:#4a6a8a24}.stage[data-weather=tempestade]{--wx:#2a3a5a42}
+.stage[data-weather=neblina]{--wx:#9aa4ae1f}.stage[data-weather=neve]{--wx:#cfe3f21c}.stage[data-weather=vento]{--wx:#7a8a7a18}
+@media (prefers-reduced-motion:reduce){.stage{transition:none}}
+.scene{display:flex;gap:14px;flex-wrap:wrap;padding:6px max(16px,env(safe-area-inset-right,0px)) 6px 16px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+.scene span{white-space:nowrap}
+.panel{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.ptabs{display:flex;border-bottom:1px solid var(--line)}
+.ptab{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:12px 6px}
+.ptab.on{color:var(--lamp);border-bottom-color:var(--lamp)}
+.pbody{flex:1;overflow:auto;padding:14px}
+.pbody h4{margin:16px 0 6px;font:600 12px var(--ui);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.pbody h4:first-child{margin-top:0}
+.hpbar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.hpbar i{display:block;height:100%;background:var(--say);transition:width .4s}
+.hpbar.low i{background:var(--dice)}
+.pair{display:flex;gap:8px;align-items:center;margin:6px 0}
+.pair input[type=number]{width:72px}.pair input[type=text]{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:13px}
+.chip button{background:none;border:0;color:var(--muted);padding:0}
+.chip.idea{cursor:pointer;color:var(--text)}.chip.idea:hover{border-color:var(--lamp)}
+.rowitem{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.rowitem span{flex:1;min-width:0;overflow-wrap:anywhere}
+.rowitem .x{background:none;border:0;color:var(--muted)}
+.attrs2{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center;font-size:11px;color:var(--muted)}
+.attrs2 input{text-align:center;padding:6px 2px}
+.recapcard{border:1px solid var(--line);border-left:3px solid var(--lamp);border-radius:10px;padding:12px 14px;margin:0 0 18px;background:var(--panel2);font:400 16px/1.6 var(--prose)}
+.recapcard b{display:block;font:600 11px var(--ui);text-transform:uppercase;letter-spacing:.09em;color:var(--lamp);margin-bottom:4px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tools button,.loadmore{background:none;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:2px 10px;font-size:12px}
+.tools button:hover,.loadmore:hover{color:var(--text)}
+.loadmore{display:block;margin:0 auto 16px}
+.agebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#e5a94f18;border-bottom:1px solid var(--line);font-size:13px}
+.toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:8px 16px;border-radius:99px;font-size:13px;z-index:6;pointer-events:none}
+.dice.rolling{border-style:dashed;letter-spacing:.04em}
+.dice.crit{border-color:#f5d36a;color:#fff3c2;background:#f5d36a22;box-shadow:0 0 18px #f5d36a77}
+.dice.fumble{border-color:#ff5a5a;animation:shake .45s}
+@keyframes shake{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){.dice.fumble{animation:none}}
+.row2{display:grid;grid-template-columns:1fr 110px;gap:8px}
+.tones{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tones label{margin:0;font-size:12px}
+.bottomnav{display:none}
+@media (max-width:1100px){
+  .game{grid-template-columns:minmax(0,1fr);padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
+  .panel{display:none}
+  body.panel-open .panel{display:flex;position:fixed;inset:0 0 calc(56px + env(safe-area-inset-bottom,0px)) 0;z-index:4;border:0}
+  .ptabs{display:none}
+  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);height:calc(56px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px)}
+  .bottomnav button{flex:1;background:none;border:0;color:var(--muted);font-size:12px}
+  .bottomnav button.on{color:var(--lamp)}
+}
+@media (max-width:760px){
+  #t-char,#t-mat{display:none}
+  #undoBtn{font-size:0;padding:6px 12px}#undoBtn::before{content:"↩";font-size:16px}
+  .top{gap:6px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}
+  .tab{white-space:nowrap;flex:none;padding:6px 11px}
+  .composer{padding-block:8px 10px}
+  .opts select,.opts input{padding:5px 8px}
+}
+
+/* ---- Fase 4: modo cinema ---- */
+#vol{width:84px;padding:0;accent-color:var(--lamp)}
+.cine{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 30%,#1b2230,#07090c 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 6vw max(24px,env(safe-area-inset-bottom));text-align:center;cursor:pointer}
+.cine-exit{position:absolute;top:16px;right:16px}
+.cine-text{max-width:900px;font:400 clamp(24px,3.4vw,40px)/1.55 var(--prose);color:var(--text);animation:cinein .6s ease both;overflow-wrap:anywhere}
+.cine-dice{min-height:1.6em;margin-bottom:14px;color:#ffd6d6;font-weight:600}
+.cine-hint{margin-top:28px;color:var(--muted);font-size:13px}
+.cine-act{width:min(640px,100%);margin-top:28px;display:grid;gap:12px;justify-items:center;cursor:default}
+.cine-row{display:flex;gap:8px;align-items:flex-end;width:100%}
+@keyframes cinein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.cine-text{animation:none}}
+body.cinema{overflow:hidden}
+@media (max-width:760px){#cineBtn{font-size:0;padding:6px 12px}#cineBtn::before{content:"🎬";font-size:16px}#soundBtn{font-size:0;padding:6px 12px}#soundBtn::before{content:"🎧";font-size:16px}}
+.note{font-size:12px;color:var(--muted,#97a0aa);padding:4px 2px}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <div class="brand">Mestre IA</div>
+    <div class="status" id="status">Conectando…</div>
+    <button class="btn" id="newBtn">+ Nova aventura</button>
+    <div class="list" id="list"></div>
+    <div id="bk-note"></div>
+    <div class="side-foot">
+      <button class="btn ghost" id="installBtn" hidden>📲 Instalar app</button>
+      <div class="note" id="installNote" hidden></div>
+      <button class="btn ghost" id="expBtn">⬇ Exportar backup</button>
+      <button class="btn ghost" id="impBtn">⬆ Importar</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>Nova aventura</h3>
+    <label for="f-title">Título</label>
+    <input type="text" id="f-title" name="title" required placeholder="Ex.: A Cidade dos Sussurros">
+    <label for="f-genre">Gênero e tom</label>
+    <input type="text" id="f-genre" name="genre" placeholder="Fantasia sombria, romance, ficção científica, terror…">
+    <label for="f-premise">Premissa: o mundo e o ponto de partida</label>
+    <textarea id="f-premise" name="premise" required rows="4" placeholder="Descreva o cenário, a situação inicial e o que está em jogo. Pode ser uma frase só."></textarea>
+    <label for="f-style">Estilo do narrador (opcional)</label>
+    <input type="text" id="f-style" name="narratorStyle" placeholder="Sarcástico, poético, cru e direto, sensual…">
+    <label for="f-cname">Seu personagem</label>
+    <div class="row2"><input type="text" id="f-cname" name="charName" required placeholder="Nome">
+      <input type="number" id="f-age" name="charAge" required min="8" max="120" placeholder="Idade" aria-label="Idade do personagem"></div>
+    <textarea id="f-cdesc" name="charDesc" rows="2" placeholder="Aparência, história, habilidades…" style="margin-top:8px"></textarea>
+    <div class="actions" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn ghost" id="aiBtn">✨ Completar com IA</button><span class="hint" id="aiNote" style="padding:8px 0"></span></div>
+    <label>Atributos (modificadores de -2 a +5)</label>
+    <div class="attrs" id="attrs"></div>
+    <div id="f-prefs"></div>
+    <div class="check"><input type="checkbox" id="f-mature" name="mature" checked><label for="f-mature">Permitir conteúdo adulto (NSFW)</label></div>
+    <div class="hint" id="f-mature-note" hidden>Personagens menores de 18 anos não têm conteúdo adulto. Esta opção fica desligada e travada.</div>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="cancel">Cancelar</button>
+      <button class="btn" value="ok">Criar e começar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bk">
+  <h3>Backup das aventuras</h3>
+  <p style="color:var(--muted);margin:0 0 10px">Este aparelho não permite salvar arquivo daqui. Copie o texto abaixo e guarde num arquivo .json. Para restaurar, salve esse texto como arquivo .json e use Importar.</p>
+  <textarea id="bk-text" readonly></textarea>
+  <div class="actions"><button class="btn ghost" id="bk-close">Fechar</button><button class="btn" id="bk-copy">Copiar</button></div>
+</dialog>
+
+<dialog id="set">
+  <h3>Configurações da aventura</h3>
+  <div id="set-body"></div>
+  <div class="hint" id="set-err" style="color:var(--danger)"></div>
+  <div class="actions"><button class="btn ghost" id="set-cancel">Cancelar</button><button class="btn" id="set-save">Salvar</button></div>
+</dialog>
+
+<script>
+// Dados e atributos. Lógica pura: roda no navegador e no Node (testes).
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const ATTRS = ['Força', 'Destreza', 'Inteligência', 'Sabedoria', 'Carisma'];
+  const SIDES = [4, 6, 8, 10, 12, 20, 100];
+  const fmt = (n) => (n >= 0 ? '+' : '') + n;
+
+  function defaultRng(min, max) {
+    const r = new Uint32Array(1);
+    root.crypto.getRandomValues(r);
+    return min + (r[0] % (max - min + 1));
+  }
+
+  // Faixas do d20 (um dado só): 20 crítico, 1 falha crítica. Sem CD: >=15 sucesso, >=10 parcial, resto falha.
+  // Com CD: >=CD sucesso, até 5 abaixo parcial, resto falha (a tabela padrão é a CD 15).
+  function tierFor(sides, count, rolls, total, dc) {
+    if (sides !== 20 || count !== 1) return null;
+    const r = rolls[0], cd = dc || 15;
+    return r === 20 ? 'crítico' : r === 1 ? 'falha crítica' : total >= cd ? 'sucesso' : total >= cd - 5 ? 'sucesso parcial' : 'falha';
+  }
+
+  // extra.adv: 'vantagem' | 'desvantagem' (só d20 simples: rola dois e fica o maior ou o menor). extra.dc: dificuldade.
+  function rollDice(sides = 20, count = 1, modifier = 0, rng = defaultRng, extra = {}) {
+    const single = sides === 20 && count === 1;
+    const adv = single && (extra.adv === 'vantagem' || extra.adv === 'desvantagem') ? extra.adv : '';
+    const dc = single && extra.dc > 0 ? Math.round(extra.dc) : 0;
+    let rolls, all;
+    if (adv) {
+      all = [rng(1, 20), rng(1, 20)];
+      rolls = [adv === 'vantagem' ? Math.max(...all) : Math.min(...all)];
+    } else rolls = Array.from({ length: count }, () => rng(1, sides));
+    const total = rolls.reduce((a, b) => a + b, 0) + modifier;
+    const d = { sides, count, rolls, modifier, total, tier: tierFor(sides, count, rolls, total, dc) };
+    if (adv) { d.adv = adv; d.all = all; }
+    if (dc) d.dc = dc;
+    return d;
+  }
+
+  const diceText = (d, reason) =>
+    `🎲 ${d.count}d${d.sides}${d.modifier ? fmt(d.modifier) : ''}${d.adv ? ' com ' + d.adv : ''}${reason ? ` (${reason})` : ''}: [${d.adv ? d.all.join(', ') + ' → ' + d.rolls[0] : d.rolls.join(', ')}]${d.modifier ? ` ${d.modifier > 0 ? '+' : '-'} ${Math.abs(d.modifier)}` : ''} = ${d.total}${d.dc ? ` vs CD ${d.dc}` : ''}${d.tier ? ' — ' + d.tier.toUpperCase() : ''}`;
+
+  // Efeito visual do resultado: brilho no crítico, tremor na falha crítica.
+  const diceClass = (d) => (d && d.tier === 'crítico' ? 'crit' : d && d.tier === 'falha crítica' ? 'fumble' : '');
+
+  const modifierFor = (character, attribute) => Number(character?.attributes?.[attribute] ?? 0);
+  const clampSides = (s) => (SIDES.includes(s) ? s : 20);
+  const clampCount = (c) => Math.min(Math.max(c || 1, 1), 10);
+
+  MI.dice = { ATTRS, SIDES, fmt, rollDice, diceText, diceClass, tierFor, modifierFor, clampSides, clampCount };
+  if (typeof module !== 'undefined') module.exports = MI.dice;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Marcas que o mestre escreve no texto: pedido de rolagem e falas de personagens.
+//   [[ROLAR d20 Destreza | escalar o muro]]            -> botão de rolagem
+//   <fala de="Lumi" g="f">— Quem é você?</fala>       -> fala de NPC (g = f, m ou n)
+//   <f>— Quem é você?</f>                              -> legado: fala feminina sem nome
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const ROLL_SRC = '\\[\\[ROLAR\\s+d(\\d+)\\s*([^|\\]]*)\\|?\\s*([^\\]]*)\\]\\]';
+  const ROLL_RE = new RegExp(ROLL_SRC, 'i');
+  const ROLL_RE_G = new RegExp(ROLL_SRC, 'gi');
+  const TAG_RE_G = /<fala\b([^>]*)>([\s\S]*?)<\/fala>|<f>([\s\S]*?)<\/f>/gi;
+  const ANY_TAG_G = /<\/?fala\b[^>]*>|<\/?f>/gi;
+  const PARTIAL_TAG = /<\/?(?:f(?:a(?:l(?:a(?:\s[^>]*)?)?)?)?)?$/i;
+
+  // Pedido de rolagem no texto, ou null. `attrs` é a lista de atributos válidos.
+  function parseRoll(text, attrs) {
+    const m = text.match(ROLL_RE);
+    if (!m) return null;
+    const hint = m[2].toLowerCase();
+    const attribute = (attrs || []).find((a) => hint.includes(a.toLowerCase().slice(0, 4))) || '';
+    const cd = hint.match(/\bcd\s*(\d{1,2})/);
+    const adv = /desvantagem/.test(hint) ? 'desvantagem' : /vantagem/.test(hint) ? 'vantagem' : '';
+    const out = { sides: +m[1], attribute, reason: m[3].trim() };
+    if (cd) out.dc = +cd[1];
+    if (adv) out.adv = adv;
+    return out;
+  }
+
+  const stripRoll = (text) => text.replace(ROLL_RE, '').trimEnd();
+  const attr = (s, name) => { const m = s.match(new RegExp(name + '\\s*=\\s*"([^"]*)"', 'i')); return m ? m[1].trim() : ''; };
+  const gender = (g) => { g = String(g || '').toLowerCase(); return g === 'f' || g === 'm' ? g : 'n'; };
+
+  // Quebra o texto em pedaços já sem o pedido de rolagem:
+  // { kind: 'text', text } ou { kind: 'speech', text, who, g }
+  function parse(text) {
+    const clean = stripRoll(text);
+    const out = [];
+    let last = 0, m;
+    TAG_RE_G.lastIndex = 0;
+    while ((m = TAG_RE_G.exec(clean))) {
+      if (m.index > last) out.push({ kind: 'text', text: clean.slice(last, m.index) });
+      if (m[2] !== undefined) out.push({ kind: 'speech', text: m[2], who: attr(m[1], 'de'), g: gender(attr(m[1], 'g')) });
+      else out.push({ kind: 'speech', text: m[3], who: '', g: 'f' });
+      last = TAG_RE_G.lastIndex;
+    }
+    if (last < clean.length) out.push({ kind: 'text', text: clean.slice(last).replace(ANY_TAG_G, '') });
+    return out;
+  }
+
+  // Texto puro, sem nenhuma marca.
+  const plain = (text) => stripRoll(text).replace(ANY_TAG_G, '');
+
+  // Texto parcial durante o streaming: esconde marcas completas e o começo de uma marca incompleta.
+  function liveClean(acc) {
+    return acc.replace(ROLL_RE_G, '').replace(/\[\[ROLAR[^\]]*$/i, '').replace(ANY_TAG_G, '').replace(PARTIAL_TAG, '');
+  }
+
+  MI.tags = { parseRoll, stripRoll, parse, plain, liveClean };
+  if (typeof module !== 'undefined') module.exports = MI.tags;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Texto -> trechos de voz. Cada trecho tem voz ('narrator', 'female' ou 'male') e quem fala (who).
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const tags = root.MI.tags || (typeof require !== 'undefined' ? require('./tags.js') : null);
+
+  function splitLong(t, maxChars) {
+    if (t.length <= maxChars) return [t];
+    const out = [];
+    let cur = '';
+    for (const s of t.split(/(?<=[.!?…])\s+/)) {
+      if ((cur + ' ' + s).length > maxChars) { if (cur.trim()) out.push(cur.trim()); cur = s; } else cur += ' ' + s;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out.flatMap((p) => (p.length > maxChars ? p.match(new RegExp(`[\\s\\S]{1,${maxChars}}`, 'g')) : [p]));
+  }
+
+  // opts.maxChars: tamanho máximo de um trecho. opts.merge: junta parágrafos seguidos da mesma voz.
+  // opts.limit: máximo de trechos.
+  const nrm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // Texto sem etiquetas <fala>: as falas entre aspas viram voz feminina quando o nome de uma
+  // das mulheres da lista aparece logo antes (ou, se não houver, logo depois) da fala.
+  // Quem fala é quem foi citado mais perto: nome feminino ou "ela" contra "ele" e nomes masculinos.
+  function splitQuotes(text, names, males, state) {
+    const re = /(?:“([^”]{6,})”|"([^"\n]{6,})")/g;
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mark = (list) => new RegExp('(?<![a-z])(?:' + list.map(esc).join('|') + ')(?![a-z])', 'g');
+    const F = mark([...names, 'ela', 'mulher']), M = mark(['ele', 'homem', ...males]);
+    const near = (chunk, from) => {
+      const t = nrm(chunk); let f = -1, m = -1, x;
+      F.lastIndex = 0; while ((x = F.exec(t))) f = x.index;
+      M.lastIndex = 0; while ((x = M.exec(t))) m = x.index;
+      return { f, m };
+    };
+    // sem nome por perto, a fala continua com quem falou por último
+    const verdict = (before, after) => {
+      const b = near(before); if (b.f >= 0 || b.m >= 0) return (state.last = b.f > b.m);
+      const t = nrm(after); F.lastIndex = 0; M.lastIndex = 0;
+      const f = F.exec(t), mm = M.exec(t);
+      if (f || mm) return (state.last = !!f && (!mm || f.index < mm.index));
+      return !!state.last;
+    };
+    const out = []; let last = 0, m;
+    while ((m = re.exec(text))) {
+      const before = ((state.ctx || '') + text.slice(0, m.index)).replace(/"[^"]*"|“[^”]*”/g, ' '), after = text.slice(m.index + m[0].length, m.index + m[0].length + 70).split(/["“]/)[0];
+      if (!verdict(before, after)) continue;
+      if (m.index > last) out.push({ text: text.slice(last, m.index), female: false });
+      out.push({ text: m[1] || m[2], female: true }); last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push({ text: text.slice(last), female: false });
+    state.ctx = ((state.ctx || '') + text + '\n').slice(-1500);
+    return out.length ? out : [{ text, female: false }];
+  }
+
+  function segments(text, opts = {}) {
+    const maxChars = opts.maxChars || 1800, limit = opts.limit || 100;
+    let segs = []; const qstate = { last: false };
+    for (const piece of tags.parse(text)) {
+      const speech = piece.kind === 'speech';
+      const who = speech ? piece.who : '';
+      // o elenco manda no gênero quando o personagem é conhecido (opts.genderFor)
+      const g = speech ? ((opts.genderFor && opts.genderFor(who)) || piece.g) : 'n';
+      // só as mulheres usam a voz feminina; todo o resto fala com a voz do mestre
+      const voice = g === 'f' && !opts.single ? 'female' : 'narrator';
+      const names = opts.single ? [] : (opts.femaleNames || []).map(nrm).filter(Boolean);
+      for (const p of piece.text.split(/\n+/).map((s) => s.trim()).filter(Boolean)) {
+        const parts = !speech && names.length ? splitQuotes(p, names, (opts.maleNames || []).map(nrm).filter(Boolean), qstate) : [{ text: p, female: false }];
+        for (const q of parts) for (const part of splitLong(q.text.trim(), maxChars)) if (part) segs.push({ voice: q.female ? 'female' : voice, who: opts.single ? '' : q.female ? (opts.femaleNames || [])[0] : who, text: part });
+      }
+    }
+    if (opts.merge) {
+      const merged = [];
+      for (const s of segs) {
+        const prev = merged[merged.length - 1];
+        if (prev && prev.voice === s.voice && prev.who === s.who && prev.text.length + 2 + s.text.length <= maxChars) prev.text += '\n\n' + s.text;
+        else merged.push({ ...s });
+      }
+      segs = merged;
+    }
+    return segs.slice(0, limit);
+  }
+
+  // Escolhe vozes do navegador (speechSynthesis) para narrador, mulheres e homens.
+  // list = [{ id, name, lang }]. Só vozes em português; sem voz masculina, usa a mesma com tom mais grave.
+  const FEMALE = /(francisca|thalita|maria|luciana|vit[oó]ria|camila|fernanda|raquel|isabela|google portugu[eê]s do brasil|female|feminin)/i;
+  const MALE = /(ant[oô]nio|daniel|felipe|ricardo|donato|humberto|jo[aã]o|male|masculin)/i;
+  function pickVoices(list) {
+    const pt = (list || []).filter((v) => /^pt/i.test(v.lang || ''));
+    const brFirst = [...pt.filter((v) => /pt[-_]br/i.test(v.lang)), ...pt.filter((v) => !/pt[-_]br/i.test(v.lang))];
+    const female = brFirst.find((v) => FEMALE.test(v.name)) || null;
+    const male = brFirst.find((v) => MALE.test(v.name) && v !== female) || null;
+    const any = brFirst[0] || null;
+    const f = female || any, m = male || any;
+    return {
+      narrator: { id: m && m.id, pitch: male ? 1 : 0.8, rate: 0.95 },
+      female: { id: f && f.id, pitch: female ? 1 : 1.1, rate: 1 },
+      male: { id: m && m.id, pitch: male ? 1 : 0.8, rate: 1 },
+    };
+  }
+
+  MI.speech = { segments, pickVoices };
+  if (typeof module !== 'undefined') module.exports = MI.speech;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Forma de uma aventura, elenco, ficha do mundo e aplicação do que o diretor de cena devolve.
+// Campos novos são sempre opcionais: aventuras antigas abrem sem migração.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const D = root.MI.dice || (typeof require !== 'undefined' ? require('./dice.js') : null);
+
+  const LIMITS = { cast: 60, inventory: 50, facts: 40, conditions: 20, quests: 20, field: 400 };
+  const AMBIENCES = ['chuva', 'vento', 'fogueira', 'taverna', 'caverna', 'floresta', 'cidade', 'silencio'];
+  const STATUSES = ['presente', 'ausente', 'morto'];
+  const QUEST_STATUS = ['ativa', 'concluída', 'falhou'];
+
+  const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const str = (v, max = LIMITS.field) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const castKey = (name) => norm(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+  const defaultState = () => ({ location: '', time: '', weather: '', mood: '', ambience: '', hp: null, hpMax: null, conditions: [], coins: 0, inventory: [], quests: [] });
+  const defaultPrefs = () => ({ persona: '', length: 'media', tone: { humor: 1, horror: 1, romance: 1, violencia: 1 }, lines: [], veils: [], autoSheet: true });
+
+  // Preenche o que faltar numa aventura vinda do banco, do servidor ou de um backup.
+  function withDefaults(adv) {
+    const a = { ...adv };
+    a.summary = a.summary || '';
+    a.summarizedUpTo = a.summarizedUpTo || 0;
+    a.genre = a.genre || '';
+    a.narratorStyle = a.narratorStyle || '';
+    a.mature = !!a.mature;
+    a.character = { name: 'Aventureiro', description: '', ...(a.character || {}) };
+    a.character.attributes = { ...(a.character.attributes || {}) };
+    a.cast = { ...(a.cast || {}) };
+    a.castArchive = { ...(a.castArchive || {}) };
+    a.state = { ...defaultState(), ...(a.state || {}) };
+    a.facts = Array.isArray(a.facts) ? a.facts : [];
+    a.recap = a.recap || '';
+    a.recapAt = a.recapAt || 0;
+    const p = a.prefs || {};
+    a.prefs = { ...defaultPrefs(), ...p, tone: { ...defaultPrefs().tone, ...(p.tone || {}) }, lines: p.lines || [], veils: p.veils || [] };
+    return a;
+  }
+
+  /* ---------- Idade e conteúdo adulto ---------- */
+  // Idade citada na descrição ("Jovem de 17 anos"), para aventuras antigas sem o campo idade.
+  function inferAge(adv) {
+    const m = String((adv.character && adv.character.description) || '').match(/\b(\d{1,2})\s*anos\b/i);
+    return m ? +m[1] : null;
+  }
+  const effectiveAge = (adv) => { const c = adv.character || {}; return c.age ? +c.age : inferAge(adv); };
+  // Conteúdo adulto só vale para adulto: idade desconhecida não libera nada a mais que o jogador já tinha
+  // marcado, mas qualquer idade abaixo de 18 (informada ou descrita) desliga o modo adulto.
+  const isAdultContent = (adv) => !!adv.mature && !(effectiveAge(adv) != null && effectiveAge(adv) < 18);
+  // Valida a idade digitada: 8..120 e sem contradizer a idade já descrita (nunca "envelhecer" um menor).
+  function checkAge(adv, age) {
+    const n = Math.round(+age);
+    if (!(n >= 8 && n <= 120)) return { ok: false, error: 'Informe uma idade entre 8 e 120 anos.' };
+    const known = inferAge(adv);
+    if (known != null && known !== n) {
+      return { ok: false, error: known < 18 && n >= 18
+        ? `A história já estabelece o personagem com ${known} anos. Não é possível mudar a idade de um menor para liberar conteúdo adulto.`
+        : `A descrição do personagem diz ${known} anos. Use essa idade ou corrija a descrição.` };
+    }
+    return { ok: true, age: n };
+  }
+
+  // Tom visual da cena a partir do texto livre de hora e clima.
+  function sceneTone(state = {}) {
+    const t = norm(state.time), w = norm(state.weather);
+    const time = /madrugada|alvorada|amanhecer|aurora/.test(t) ? 'madrugada' : /noite|anoitecer|meia-noite|lua/.test(t) ? 'noite'
+      : /tarde|entardecer|crepusculo|poente/.test(t) ? 'tarde' : /manha|dia|meio-dia|sol/.test(t) ? 'dia' : '';
+    const weather = /tempest|trovao|raio/.test(w) ? 'tempestade' : /chuv|garoa|temporal/.test(w) ? 'chuva' : /neblin|nevoa|bruma/.test(w) ? 'neblina'
+      : /neve|nevasca|gelo/.test(w) ? 'neve' : /vento|ventan/.test(w) ? 'vento' : '';
+    return { time, weather };
+  }
+
+  // form = { title, genre, premise, narratorStyle, mature, charName, charDesc, charAge, attrs, prefs, init: { hp, inventory } }
+  // Menor de 18 nunca nasce com conteúdo adulto.
+  function newAdventure(form, id, now = Date.now()) {
+    const attributes = Object.fromEntries(D.ATTRS.map((k) => [k, Math.max(-2, Math.min(5, +(form.attrs || {})[k] || 0))]));
+    const character = { name: form.charName.trim(), description: (form.charDesc || '').trim(), attributes };
+    const age = form.charAge ? Math.round(+form.charAge) : 0;
+    if (age) character.age = age;
+    const adv = {
+      id, title: form.title.trim(), genre: (form.genre || '').trim(), premise: form.premise.trim(),
+      narratorStyle: (form.narratorStyle || '').trim(), mature: !!form.mature && !(age && age < 18), character,
+      summary: '', summarizedUpTo: 0, createdAt: now, updatedAt: now,
+    };
+    if (form.prefs) adv.prefs = form.prefs;
+    if (form.init) {
+      const hp = Math.round(+form.init.hp) || 0;
+      adv.state = { ...defaultState(), hp: hp || null, hpMax: hp || null, inventory: (form.init.inventory || []).slice(0, LIMITS.inventory).map((i) => ({ name: str(i.name, 60), qty: Math.max(1, Math.round(+i.qty || 1)), note: '' })).filter((i) => i.name) };
+    }
+    return adv;
+  }
+
+  /* ---------- Elenco ---------- */
+  const GENDERS = ['f', 'm', 'n'];
+  // Funde os campos informados no cartão do personagem (cria se não existir).
+  // manual = true: edição do jogador; os campos mudados ficam travados e o diretor não os sobrescreve.
+  function castUpsert(cast, entry, i = 0, manual = false) {
+    const name = str(entry.name, 60);
+    const id = entry.id || castKey(name);
+    if (!id) return cast;
+    const cur = cast[id] || { id, name: name || id, gender: 'n', relation: { afeto: 0, confianca: 0 }, status: 'presente', firstSeen: i, lastSeen: i };
+    const next = { ...cur, relation: { ...cur.relation } };
+    const locked = new Set(cur.locked || []);
+    const set = (k, v) => { if (manual) { if (next[k] !== v) locked.add(k); next[k] = v; } else if (!locked.has(k)) next[k] = v; };
+    if (name) set('name', name);
+    if (GENDERS.includes(entry.gender)) set('gender', entry.gender);
+    for (const k of ['ageBand', 'look', 'personality', 'speech', 'want', 'fear', 'secret']) { const v = str(entry[k]); if (v) set(k, v); }
+    if (locked.size) next.locked = [...locked];
+    if (entry.relation_delta) {
+      for (const k of ['afeto', 'confianca']) if (entry.relation_delta[k] != null) next.relation[k] = clamp(next.relation[k] + num(entry.relation_delta[k]), -100, 100);
+    }
+    if (entry.relation) for (const k of ['afeto', 'confianca']) if (entry.relation[k] != null) next.relation[k] = clamp(num(entry.relation[k]), -100, 100);
+    if (STATUSES.includes(entry.status)) next.status = entry.status;
+    if (entry.voice && typeof entry.voice === 'object') next.voice = { ...(cur.voice || {}), ...entry.voice };
+    next.lastSeen = Math.max(next.lastSeen ?? 0, i);
+    return { ...cast, [id]: next };
+  }
+
+  // Os NPCs que vão para o prompt: presentes, citados nas últimas mensagens e os de relação mais forte.
+  function relevantCast(adv, recentMsgs = [], max = 8) {
+    const list = Object.values(adv.cast || {}).filter((c) => c.status !== 'morto' || mentioned(c, recentMsgs));
+    const text = norm(recentMsgs.slice(-6).map((m) => m.text).join(' '));
+    const score = (c) => (c.status === 'presente' ? 100 : 0) + (text.includes(norm(c.name)) ? 80 : 0)
+      + Math.abs(c.relation?.afeto || 0) / 4 + Math.abs(c.relation?.confianca || 0) / 4 + (c.lastSeen || 0) / 1000;
+    return list.sort((a, b) => score(b) - score(a)).slice(0, max);
+  }
+  function mentioned(c, msgs) { return norm(msgs.slice(-6).map((m) => m.text).join(' ')).includes(norm(c.name)); }
+
+  const findInCast = (cast, name) => {
+    const k = castKey(name);
+    return cast[k] || Object.values(cast).find((c) => castKey(c.name) === k || castKey(c.name).split('-')[0] === k) || null;
+  };
+
+  /* ---------- Patch do diretor de cena ---------- */
+  function applyDirector(adv, patch, i = 0) {
+    if (!patch || typeof patch !== 'object') return { cast: adv.cast, state: adv.state, facts: adv.facts, castArchive: adv.castArchive };
+    let cast = { ...adv.cast }, castArchive = { ...adv.castArchive };
+    for (const e of Array.isArray(patch.cast) ? patch.cast : []) {
+      if (!e || typeof e !== 'object') continue;
+      const existing = e.id && cast[e.id] ? cast[e.id] : findInCast(cast, e.name || e.id);
+      cast = castUpsert(cast, existing ? { ...e, id: existing.id } : e, i);
+    }
+    // teto do elenco: os ausentes mais antigos vão para o arquivo
+    const ids = Object.keys(cast);
+    if (ids.length > LIMITS.cast) {
+      const order = ids.sort((x, y) => (cast[x].status === 'presente') - (cast[y].status === 'presente') || (cast[x].lastSeen || 0) - (cast[y].lastSeen || 0));
+      for (const id of order.slice(0, ids.length - LIMITS.cast)) { castArchive[id] = cast[id]; delete cast[id]; }
+    }
+
+    const s = { ...adv.state, conditions: [...adv.state.conditions], inventory: adv.state.inventory.map((x) => ({ ...x })), quests: adv.state.quests.map((x) => ({ ...x })) };
+    const ps = patch.state && typeof patch.state === 'object' ? patch.state : {};
+    for (const k of ['location', 'time', 'weather', 'mood']) { const v = str(ps[k], 120); if (v) s[k] = v; }
+    if (AMBIENCES.includes(ps.ambience)) s.ambience = ps.ambience;
+    if (ps.hpMax != null && num(ps.hpMax) > 0) s.hpMax = Math.round(num(ps.hpMax));
+    if (ps.hp != null) s.hp = Math.round(num(ps.hp));
+    if (ps.hp_delta != null && s.hp != null) s.hp += Math.round(num(ps.hp_delta));
+    if (s.hp != null) s.hp = clamp(s.hp, 0, s.hpMax != null ? s.hpMax : Math.max(s.hp, 0));
+    if (ps.coins_delta != null) s.coins = Math.max(0, Math.round(num(s.coins) + num(ps.coins_delta)));
+    for (const c of ps.conditions_add || []) { const v = str(c, 40); if (v) s.conditions.push(v); }
+    s.conditions = s.conditions.filter((c, i, arr) => arr.findIndex((x) => norm(x) === norm(c)) === i).filter((c) => !(ps.conditions_remove || []).some((r) => norm(r) === norm(c))).slice(-LIMITS.conditions);
+    for (const it of ps.inventory_add || []) {
+      const item = typeof it === 'string' ? { name: it } : it; const name = str(item && item.name, 60); if (!name) continue;
+      const have = s.inventory.find((x) => norm(x.name) === norm(name));
+      if (have) have.qty = Math.max(1, num(have.qty, 1) + Math.max(1, Math.round(num(item.qty, 1))));
+      else s.inventory.push({ name, qty: Math.max(1, Math.round(num(item.qty, 1))), note: str(item.note, 120) });
+    }
+    for (const it of ps.inventory_remove || []) {
+      const name = typeof it === 'string' ? it : it && it.name;
+      s.inventory = s.inventory.filter((x) => norm(x.name) !== norm(name));
+    }
+    s.inventory = s.inventory.slice(-LIMITS.inventory);
+    for (const q of ps.quests_upsert || []) {
+      const title = str(q && q.title, 80); if (!title) continue;
+      const have = s.quests.find((x) => norm(x.title) === norm(title));
+      const status = QUEST_STATUS.includes(q.status) ? q.status : (have ? have.status : 'ativa');
+      if (have) Object.assign(have, { status, note: str(q.note, 200) || have.note });
+      else s.quests.push({ title, status, note: str(q.note, 200) });
+    }
+    s.quests = s.quests.slice(-LIMITS.quests);
+
+    let facts = adv.facts.map((f) => ({ ...f }));
+    for (const f of patch.facts_add || []) {
+      const text = str(typeof f === 'string' ? f : f && f.text, 200);
+      if (text && !facts.some((x) => norm(x.text) === norm(text))) facts.push({ text, i });
+    }
+    if (facts.length > LIMITS.facts) {   // fatos fixados nunca saem
+      const pinned = facts.filter((f) => f.pinned);
+      const rest = facts.filter((f) => !f.pinned).slice(-(LIMITS.facts - pinned.length));
+      facts = [...pinned, ...rest].sort((a, b) => (a.i || 0) - (b.i || 0));
+    }
+    return { cast, state: s, facts, castArchive };
+  }
+
+  MI.state = { LIMITS, AMBIENCES, withDefaults, newAdventure, inferAge, effectiveAge, isAdultContent, checkAge, sceneTone, castKey, castUpsert, relevantCast, findInCast, applyDirector };
+  if (typeof module !== 'undefined') module.exports = MI.state;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Prompts do mestre, do diretor de cena e do resumo. Cada função devolve
+// { task, system, messages }; cada plataforma monta o envio ao seu jeito.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const ST = root.MI.state || (typeof require !== 'undefined' ? require('./state.js') : null);
+  const fmt = (n) => (n >= 0 ? '+' : '') + n;
+  const RECENT_KEEP = 20;     // mensagens recentes mantidas literalmente no contexto
+  const SUMMARIZE_AT = 36;    // ao acumular isso desde o último resumo, as mais antigas viram resumo
+  const SUMMARY_MAX = 2500;   // teto do resumo, em caracteres
+  const START_TEXT = '[INÍCIO] Comece a aventura: descreva a cena de abertura em 2 a 3 parágrafos, apresente o cenário e termine convidando o jogador a agir.';
+  const ADULT_RULE = 'Regra inegociável: todo personagem em cena sexual ou erótica é um adulto (18+). Nunca escreva conteúdo sexual envolvendo menores e nunca "envelheça" um personagem já estabelecido como menor para liberar uma cena.';
+
+  const PERSONAS = {
+    'bardo-sarcastico': { label: 'Bardo sarcástico', text: 'um bardo sarcástico: ironia fina, comentários afiados, humor seco, sem quebrar o clima da cena' },
+    'cronista-sombrio': { label: 'Cronista sombrio', text: 'um cronista sombrio: tom grave e atmosférico, prosa densa, pressentimento constante' },
+    'contador-caloroso': { label: 'Contador caloroso', text: 'um contador de histórias caloroso: voz acolhedora, detalhes afetuosos, ritmo de fogueira' },
+    'cru-direto': { label: 'Cru e direto', text: 'um narrador cru e direto: frases curtas, sem floreio, foco em ação e consequência' },
+  };
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const list = (arr) => (arr && arr.length ? arr.join('; ') : '');
+
+  function castBlock(a, msgs) {
+    const cast = ST.relevantCast(a, msgs || []);
+    if (!cast.length) return '';
+    const lines = cast.map((c) => {
+      const parts = [
+        `${c.name} (${{ f: 'feminino', m: 'masculino', n: 'neutro' }[c.gender] || 'neutro'}${c.ageBand ? ', ' + c.ageBand : ''}, ${c.status})`,
+        c.look && `aparência: ${c.look}`, c.personality && `personalidade: ${c.personality}`, c.speech && `jeito de falar: ${c.speech}`,
+        c.want && `quer: ${c.want}`, c.fear && `teme: ${c.fear}`, c.secret && `segredo (só você sabe, não revele sem motivo): ${c.secret}`,
+        `afeto ${fmt(c.relation?.afeto || 0)}, confiança ${fmt(c.relation?.confianca || 0)}`,
+      ].filter(Boolean);
+      return '- ' + parts.join(' | ');
+    });
+    return `\n\n# Elenco (mantenha cada personagem coerente com esta ficha)\n${lines.join('\n')}`;
+  }
+  function stateBlock(a) {
+    const s = a.state || {};
+    const rows = [
+      s.location && `Local: ${s.location}`, (s.time || s.weather) && `Momento: ${[s.time, s.weather].filter(Boolean).join(', ')}`,
+      s.hp != null && `Vida do jogador: ${s.hp}${s.hpMax ? '/' + s.hpMax : ''}`, s.conditions?.length && `Condições: ${s.conditions.join(', ')}`,
+      s.coins && `Moedas: ${s.coins}`,
+      s.inventory?.length && `Inventário: ${s.inventory.map((i) => i.name + (i.qty > 1 ? ' x' + i.qty : '')).join(', ')}`,
+      s.quests?.length && `Missões: ${s.quests.map((q) => `${q.title} (${q.status})`).join('; ')}`,
+    ].filter(Boolean);
+    return rows.length ? `\n\n# Estado atual do mundo\n${rows.join('\n')}` : '';
+  }
+  function factsBlock(a) {
+    return a.facts && a.facts.length ? `\n\n# Fatos que não podem ser esquecidos\n${a.facts.map((f) => '- ' + f.text).join('\n')}` : '';
+  }
+  function prefsBlock(a) {
+    const p = a.prefs || {};
+    const out = [];
+    if (p.persona) out.push(`Persona do narrador: ${PERSONAS[p.persona] ? PERSONAS[p.persona].text : p.persona}.`);
+    if (p.length === 'curta') out.push('Respostas mais curtas: 1 a 2 parágrafos.');
+    if (p.length === 'longa') out.push('Respostas mais longas e detalhadas: 3 a 6 parágrafos.');
+    const t = p.tone || {}, names = { humor: 'humor', horror: 'horror', romance: 'romance', violencia: 'violência' };
+    const tone = Object.keys(names).filter((k) => t[k] !== undefined && t[k] !== 1).map((k) => `${names[k]} ${['ausente', 'leve', 'forte', 'intenso'][t[k]] ?? t[k]}`);
+    if (tone.length) out.push('Dosagem de tom: ' + tone.join(', ') + '.');
+    if (p.lines && p.lines.length) out.push('LIMITES DO JOGADOR (nunca escreva sobre isso, nem de passagem): ' + list(p.lines) + '.');
+    if (p.veils && p.veils.length) out.push('Estes temas acontecem fora de cena: corte para depois, sem descrever: ' + list(p.veils) + '.');
+    return out.length ? `\n\n# Preferências do jogador\n${out.join('\n')}` : '';
+  }
+
+  // opts.voiceTags (padrão ligado): falas de NPC marcadas com <fala de="Nome" g="f|m|n">.
+  // opts.msgs: mensagens recentes (para escolher o elenco). opts.openings: aberturas recentes a evitar.
+  function systemPrompt(a, opts = {}) {
+    const c = a.character || {};
+    const attrs = Object.entries(c.attributes || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
+    const voiceRule = opts.voiceTags === false ? '' : `
+- FALAS: toda fala em voz alta de um NPC vai dentro de <fala de="Nome" g="f">…</fala> (g = f feminino, m masculino, n neutro ou criatura), mantendo travessão ou aspas dentro da tag, ex.: <fala de="Lumi" g="f">— Você demorou.</fala>. O nome é sempre o mesmo para o mesmo personagem. Narração, pensamentos e ações ficam fora das tags. Nunca use a tag para o personagem do jogador.`;
+    const openings = (opts.openings || []).length
+      ? `\n- ANTI-REPETIÇÃO: não repita estas aberturas nem as imagens delas: ${opts.openings.map((o) => `"${o}"`).join(' | ')}.` : '';
+    return `Você é o MESTRE de um RPG de texto interativo, em português do Brasil. Você narra o mundo, interpreta todos os personagens não-jogadores e conduz a história reagindo às ações do jogador.
+
+# Aventura
+Título: ${a.title}
+Gênero/tom: ${a.genre || 'livre'}
+Premissa: ${a.premise}
+Estilo do narrador: ${a.narratorStyle || 'envolvente, descritivo e imersivo'}
+
+# Personagem do jogador
+Nome: ${c.name || 'Aventureiro'}${c.age ? `\nIdade: ${c.age} anos` : ''}
+Descrição: ${c.description || '(não informada)'}
+Atributos: ${attrs || 'sem atributos definidos'}${castBlock(a, opts.msgs)}${stateBlock(a)}${factsBlock(a)}${prefsBlock(a)}
+
+# Regras de narração
+- NUNCA decida falas, pensamentos ou ações do personagem do jogador. Narre apenas o mundo, os NPCs e as consequências.
+- Cada resposta tem 1 a 4 parágrafos. Termine deixando espaço para o jogador agir. Não ofereça menus de opções, a menos que o jogador peça.
+- O jogador usa quatro tipos de entrada, sempre marcados no início da linha:
+  • [FALAR]: o personagem diz isso em voz alta. Os NPCs reagem ao que foi dito.
+  • [AGIR]: o personagem tenta fazer isso. Narre o resultado.
+  • [PERGUNTAR]: pergunta fora do personagem ao Mestre (regras, o que o personagem percebe, lembranças, dúvidas). Responda direto e brevemente como Mestre, SEM avançar a história e sem inventar consequências.
+  • [DADOS]: resultado de uma rolagem real. RESPEITE o resultado estritamente: falha crítica é desastre, falha e sucesso parcial têm custo, sucesso funciona, crítico é extraordinário. Nunca ignore ou reinterprete os dados.
+- Quando uma ação for arriscada e o resultado incerto, e o jogador não tiver rolado, peça uma rolagem ao final da resposta no formato exato [[ROLAR d20 Atributo CD 15 | motivo curto]] (ex.: [[ROLAR d20 Destreza CD 15 | escalar o muro molhado]]). A CD é a dificuldade: 10 fácil, 15 média, 20 difícil; use "vantagem" ou "desvantagem" depois do atributo quando as circunstâncias favorecerem ou atrapalharem. Peça no máximo uma por resposta e não narre o desfecho antes da rolagem. Ações triviais não exigem dados.
+- Mantenha a continuidade: lembre nomes, lugares, promessas e consequências anteriores.${voiceRule}
+
+# Como dar vida aos personagens e ao mundo
+- Cada NPC tem voz própria (vocabulário, ritmo, tiques, sotaque, conforme o "jeito de falar" da ficha). Dois NPCs nunca falam igual.
+- NPCs querem coisas e agem por isso: interrompem, mentem, brincam, se irritam, mudam de assunto. A reação deles segue o afeto e a confiança da ficha.
+- Mostre emoção pelo corpo, pelos gestos e pela fala, nunca por rótulos ("ela estava triste").
+- A cada mudança de cena, use pelo menos dois sentidos além da visão (cheiro, som, tato, gosto), com detalhes concretos e específicos.
+- Varie o ritmo: frases curtas na ação, diálogo farto nas cenas sociais.
+- O mundo anda sozinho: consequências, eventos fora de cena, o tempo passa.
+- Todo NPC novo entra com um detalhe marcante e um desejo próprio, e com nome quando for natural.
+- Termine com um gancho ou com um NPC se dirigindo diretamente ao jogador.${openings}
+${ST.isAdultContent(a)
+  ? `
+# Conteúdo adulto
+Esta é uma ficção privada para um adulto. Temas maduros são permitidos: violência, horror, linguagem forte e cenas românticas e sensuais quando o jogador as conduzir ou a trama as pedir. Escreva com naturalidade e sem moralizar. ${ADULT_RULE}`
+  : `
+# Conteúdo
+Mantenha o conteúdo adequado: sem cenas sexuais explícitas e com violência moderada.`}`;
+  }
+
+  const who = (m) => m.type === 'narrator' ? 'MESTRE: ' : m.type === 'master' ? 'MESTRE (fora do personagem): ' : 'JOGADOR: ';
+  const line = (m) => who(m) + m.text;
+  const firstSentence = (t) => clip(MI.tags ? MI.tags.plain(t).replace(/\s+/g, ' ').trim().split(/(?<=[.!?…])\s/)[0] : t.slice(0, 80), 90);
+  const recentOpenings = (msgs) => msgs.filter((m) => m.type === 'narrator').slice(-3).map((m) => firstSentence(m.text)).filter(Boolean);
+
+  // Pedido da próxima resposta do mestre.
+  function buildTurnRequest(a, msgs, opts = {}) {
+    const lines = msgs.slice(a.summarizedUpTo || 0).map(line);
+    return {
+      task: 'turn',
+      system: systemPrompt(a, { ...opts, msgs, openings: opts.openings || recentOpenings(msgs) }) + (a.summary ? `\n\n# Resumo da história até agora\n${a.summary}` : ''),
+      messages: [{
+        role: 'user',
+        content: `# Transcrição recente\n${lines.join('\n\n')}\n\n# Sua tarefa\nEscreva agora a próxima resposta do MESTRE, seguindo as regras. Responda apenas com a narração (ou com a resposta direta, se a última entrada for [PERGUNTAR]), sem repetir a transcrição.`,
+      }],
+    };
+  }
+
+  /* ---------- Resumo (reescrito, com teto) ---------- */
+  const shouldSummarize = (a, msgs) => msgs.length - (a.summarizedUpTo || 0) >= SUMMARIZE_AT;
+
+  // Pede o resumo REESCRITO (não acrescentado) e um "Anteriormente". `upTo` é o novo summarizedUpTo.
+  function buildSummaryRequest(a, msgs) {
+    const from = a.summarizedUpTo || 0;
+    const upTo = msgs.length - RECENT_KEEP;
+    const chunk = msgs.slice(from, upTo).map(line).join('\n');
+    return {
+      task: 'summary', upTo, system: '',
+      messages: [{ role: 'user', content: `Reescreva o resumo desta sessão de RPG, em português, juntando o resumo anterior e os novos eventos num texto novo e enxuto. Use no máximo ${SUMMARY_MAX} caracteres, com estas três seções, nesta ordem: "Situação" (onde está a cena e o que acabou de acontecer), "Relações" (quem é quem e como estão as relações), "Pendências" (promessas, segredos, ameaças e objetivos em aberto). Corte detalhes antigos que não importam mais. Preserve nomes, lugares, itens e decisões importantes.\n\nResumo anterior:\n${a.summary || '(nenhum)'}\n\nNovos eventos:\n${chunk}\n\nResponda SOMENTE com JSON: {"summary":"o resumo com as três seções","recap":"3 a 5 frases no estilo 'Anteriormente em…', para quando o jogador voltar à aventura"}` }],
+    };
+  }
+  // Aceita o objeto já lido ou o texto cru; devolve { summary, recap } ou null.
+  function parseSummary(x) {
+    const o = typeof x === 'string' ? extractJson(x) : x;
+    if (!o || typeof o.summary !== 'string' || !o.summary.trim()) return null;
+    return { summary: clip(o.summary.trim(), SUMMARY_MAX), recap: typeof o.recap === 'string' ? clip(o.recap.trim(), 700) : '' };
+  }
+
+  /* ---------- Diretor de cena ---------- */
+  const DIRECTOR_SYSTEM = `Você é o DIRETOR DE CENA de um RPG de texto. Você não narra: depois de cada resposta do mestre, lê a cena e devolve SOMENTE as mudanças, em JSON, para atualizar a ficha do mundo e o elenco.
+Regras:
+- Inclua em "cast" cada personagem NÃO-jogador que apareceu, falou ou foi citado de forma relevante. Para um personagem novo, preencha name, gender (f, m ou n), ageBand, look (uma frase marcante), personality (2 a 4 traços), speech (jeito de falar: vocabulário, ritmo, tique, sotaque), want e fear. Para um que já existe, mande só o que mudou (relation_delta com afeto e confianca entre -20 e 20, status, speech etc.). O "secret" só entra se o texto o estabelecer.
+- "state": location, time, weather, ambience (um de: chuva, vento, fogueira, taverna, caverna, floresta, cidade, silencio), hp_delta, coins_delta, inventory_add, inventory_remove, conditions_add, conditions_remove, quests_upsert ({title,status,note}). Só o que mudou nesta cena.
+- "facts_add": no máximo 2 fatos curtos e duradouros que o mestre não pode esquecer.
+- Seja conservador: não invente nada que o texto não diga. Se nada mudou, responda {}.
+- REGRA DE IDADE: todo personagem envolvido em cena sexual ou erótica é adulto (18+). Nunca registre idade ou faixa etária que torne um menor parte de cena sexual, e nunca altere para cima a idade de um personagem estabelecido como menor.
+Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"","speech":"","want":"","fear":"","relation_delta":{"afeto":0,"confianca":0},"status":"presente"}],"state":{},"facts_add":[]}`;
+
+  function buildDirectorRequest(a, msgs) {
+    const cast = ST.relevantCast(a, msgs).map((c) => ({ id: c.id, name: c.name, gender: c.gender, status: c.status, speech: c.speech, look: c.look }));
+    const recent = msgs.slice(-4).map(line).join('\n\n');
+    return {
+      task: 'director', system: DIRECTOR_SYSTEM,
+      messages: [{ role: 'user', content: `Jogador: ${a.character?.name}${a.character?.age ? ' (' + a.character.age + ' anos)' : ''}\n\nElenco conhecido (JSON):\n${JSON.stringify(cast)}\n\nEstado atual (JSON):\n${JSON.stringify(a.state || {})}\n\nÚltimas mensagens:\n${recent}\n\nResponda SOMENTE com o JSON das mudanças.` }],
+    };
+  }
+
+  // Lê um JSON solto no texto (aceita cercas de código e texto em volta).
+  function extractJson(text) {
+    const t = String(text || '').replace(/```(?:json)?/gi, '');
+    const s = t.indexOf('{'), e = t.lastIndexOf('}');
+    if (s < 0 || e <= s) return null;
+    try { const o = JSON.parse(t.slice(s, e + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+  }
+
+  /* ---------- Inspiração e "Completar com IA" ---------- */
+  function buildInspirationRequest(a, msgs) {
+    const recent = msgs.slice(-6).map(line).join('\n\n');
+    return { task: 'inspiration', system: '', messages: [{ role: 'user', content: `Você ajuda um jogador de RPG de texto que travou. Cena atual e últimas mensagens:\n\n${recent}\n\nSugira 3 ideias curtas (até 12 palavras cada) do que o personagem ${a.character?.name || ''} pode fazer ou dizer agora, bem diferentes entre si, na primeira pessoa do jogador, sem numerar. Respeite as regras de idade: nada sexual envolvendo menores. Responda SOMENTE com JSON: {"ideas":["...","...","..."]}` }] };
+  }
+  function parseIdeas(x) {
+    const o = typeof x === 'string' ? extractJson(x) : x;
+    return o && Array.isArray(o.ideas) ? o.ideas.map((s) => clip(String(s).trim(), 140)).filter(Boolean).slice(0, 3) : [];
+  }
+  function buildCompleteRequest(f) {
+    return { task: 'complete', system: '', messages: [{ role: 'user', content: `Complete a ficha de um personagem de RPG de texto, em português do Brasil.\nAventura: ${f.title || '(sem título)'} — ${f.genre || 'gênero livre'}\nPremissa: ${f.premise || '(sem premissa)'}\nPersonagem: ${f.charName || '(sem nome)'}${f.charAge ? ', ' + f.charAge + ' anos' : ''}\nDescrição atual: ${f.charDesc || '(vazia)'}\n\nExpanda a descrição (aparência, história e jeito, até 90 palavras, mantendo a idade informada), sugira o inventário inicial (3 a 6 itens que combinem) e os pontos de vida iniciais (8 a 20). Responda SOMENTE com JSON: {"description":"...","inventory":[{"name":"","qty":1}],"hp":12}` }] };
+  }
+  function parseComplete(x) {
+    const o = typeof x === 'string' ? extractJson(x) : x;
+    if (!o || typeof o.description !== 'string') return null;
+    return { description: clip(o.description.trim(), 700), inventory: Array.isArray(o.inventory) ? o.inventory.filter((i) => i && i.name).slice(0, 8).map((i) => ({ name: String(i.name).slice(0, 60), qty: Math.max(1, Math.round(+i.qty || 1)) })) : [], hp: Math.min(40, Math.max(1, Math.round(+o.hp || 10))) };
+  }
+
+  MI.prompt = { PERSONAS, buildInspirationRequest, parseIdeas, buildCompleteRequest, parseComplete, RECENT_KEEP, SUMMARIZE_AT, SUMMARY_MAX, START_TEXT, ADULT_RULE, systemPrompt, buildTurnRequest, shouldSummarize, buildSummaryRequest, parseSummary, buildDirectorRequest, extractJson, recentOpenings };
+  if (typeof module !== 'undefined') module.exports = MI.prompt;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Regras de um turno: que mensagens a jogada gera, onde desfazer e o texto dos erros.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const D = root.MI.dice || (typeof require !== 'undefined' ? require('./dice.js') : null);
+  const P = root.MI.prompt || (typeof require !== 'undefined' ? require('./prompt.js') : null);
+
+  // o = { mode: 'say'|'act'|'ask'|'roll', text, attribute, sides, count, modifier, reason, autoStart }
+  // Devolve as mensagens do turno (sem i/t), na ordem. `rng` é opcional (testes).
+  function entriesFor(adv, o, rng) {
+    const name = adv.character.name;
+    if (o.mode === 'regen') return [];
+    if (o.autoStart) return [{ type: 'player', mode: 'start', hidden: true, text: P.START_TEXT }];
+    if (o.mode === 'say') return [{ type: 'player', mode: 'say', text: `[FALAR] ${name}: "${o.text}"`, display: o.text }];
+    if (o.mode === 'ask') return [{ type: 'player', mode: 'ask', text: `[PERGUNTAR] ${o.text}`, display: o.text }];
+    const diceEntry = (d, label) => ({ type: 'dice', mode: 'roll', text: '[DADOS] ' + D.diceText(d, label), display: D.diceText(d, label), dice: d });
+    if (o.mode === 'act') {
+      const out = [{ type: 'player', mode: 'act', text: `[AGIR] ${o.text}`, display: o.text }];
+      if (o.attribute) out.push(diceEntry(D.rollDice(20, 1, D.modifierFor(adv.character, o.attribute), rng, { adv: o.adv, dc: o.dc }), o.attribute));
+      return out;
+    }
+    if (o.mode === 'roll') {
+      const sides = D.clampSides(o.sides), count = D.clampCount(o.count);
+      const mod = (o.modifier || 0) + (o.attribute ? D.modifierFor(adv.character, o.attribute) : 0);
+      const label = [o.attribute, o.reason].filter(Boolean).join(' · ');
+      return [diceEntry(D.rollDice(sides, count, mod, rng, { adv: o.adv, dc: o.dc }), label)];
+    }
+    return [];
+  }
+
+  // Quantas mensagens ficam depois de desfazer a última jogada.
+  function undoKeep(msgs, summarizedUpTo) {
+    const isMaster = (m) => m.type === 'narrator' || m.type === 'master';
+    let i = msgs.length - 1;
+    while (i >= 0 && isMaster(msgs[i])) i--;
+    while (i >= 0 && !isMaster(msgs[i])) i--;
+    return Math.max(i + 1, summarizedUpTo || 0);
+  }
+
+  const ERROR_COPY = {
+    not_granted: 'Você não autorizou o uso do Claude nesta página. Recarregue e permita para jogar.',
+    rate_limited: 'Limite de uso atingido. Espere um pouco e envie de novo.',
+    refused: 'O narrador recusou essa entrada. Reescreva a jogada de outro jeito e tente de novo.',
+    session_expired: 'Sua sessão expirou. Entre de novo e recarregue a página.',
+    sampling_disabled: 'O Claude não está disponível nesta conta.',
+    empty_completion: 'O narrador não respondeu. Tente reformular a jogada.',
+  };
+  const DEFAULT_ERROR = 'Falha ao falar com o narrador. Sua jogada foi devolvida; tente enviar de novo.';
+  const errorCopy = (code) => ERROR_COPY[code] || DEFAULT_ERROR;
+
+  MI.turn = { entriesFor, undoKeep, errorCopy };
+  if (typeof module !== 'undefined') module.exports = MI.turn;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Formato de backup (versão 1): o mesmo arquivo serve ao artefato e ao PWA.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+
+  // items = [{ adv, messages }]
+  const toDocument = (items, now = new Date()) => ({
+    app: 'mestre-ia', version: 1, exportedAt: now.toISOString(),
+    adventures: items.map(({ adv, messages }) => ({ ...adv, messages })),
+  });
+  const serialize = (doc) => JSON.stringify(doc, null, 1);
+  const filename = (now = new Date()) => `mestre-ia-backup-${now.toISOString().slice(0, 10)}.json`;
+
+  // Lê o texto de um backup. Lança Error('formato') se não for do Mestre IA.
+  function parse(text) {
+    const j = JSON.parse(text);
+    if (!j || j.app !== 'mestre-ia' || !Array.isArray(j.adventures)) throw new Error('formato');
+    const out = [];
+    for (const a of j.adventures) {
+      const { messages = [], ...adv } = a;
+      if (!adv.id || !adv.title) continue;
+      out.push({ adv, messages: [...messages].sort((x, y) => (x.i ?? 0) - (y.i ?? 0)) });
+    }
+    return out;
+  }
+
+  MI.backup = { toDocument, serialize, filename, parse };
+  if (typeof module !== 'undefined') module.exports = MI.backup;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Voz do navegador (speechSynthesis): grátis e sem chave. No Chrome inclui "Google português do Brasil";
+// no Edge, as vozes naturais da Microsoft. Serve de reserva quando não há ElevenLabs nem voz do Claude.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+
+  MI.browserTTS = {
+    create() {
+      const ss = root.speechSynthesis;
+      if (!ss || typeof root.SpeechSynthesisUtterance !== 'function') return null;
+      let list = [], handlers = [], gen = 0, rate = 1, picks = MI.speech.pickVoices([]);
+      const load = () => {
+        try { list = ss.getVoices().filter((v) => /^pt/i.test(v.lang)).map((v) => ({ id: v.voiceURI, label: `${v.name} (${v.lang})`, name: v.name, lang: v.lang, _v: v })); } catch (e) { list = []; }
+        picks = MI.speech.pickVoices(list);
+      };
+      load();
+      if (ss.addEventListener) ss.addEventListener('voiceschanged', load);
+      const emit = (state) => handlers.forEach((h) => h({ state }));
+      const find = (id) => list.find((v) => v.id === id);
+
+      const api = {
+        kind: 'browser', maxChars: 220, merge: false, rate: true,   // trechos curtos: o Chrome corta falas longas
+        get voices() { return list; },
+        get defaults() { return { narrator: picks.narrator.id, female: picks.female.id, male: picks.male.id }; },
+        unlock() {},
+        async speak(segments, o = {}) {
+          if (!segments.length) return;
+          const me = ++gen; ss.cancel(); emit('speaking');
+          try {
+            for (const seg of segments) {
+              if (me !== gen) return;
+              await new Promise((ok) => {
+                const u = new root.SpeechSynthesisUtterance(seg.text);
+                u.lang = 'pt-BR';
+                const want = (seg.pick && seg.pick.browser) || (o.voices && o.voices[seg.voice]) || picks[seg.voice].id;
+                const v = find(want);
+                if (v) u._voice = v;
+                if (v) u.voice = v._v;
+                const base = picks[seg.voice];
+                u.pitch = !v || v.id === base.id ? base.pitch : 1;   // sem voz própria do gênero, o tom faz a diferença
+                u.rate = (o.rate || rate) * (base.rate || 1);
+                u.onend = u.onerror = () => ok();
+                ss.speak(u);
+              });
+            }
+          } finally { if (me === gen) emit('idle'); }
+        },
+        async stop() { gen++; try { ss.cancel(); } catch (e) { /* já parado */ } emit('idle'); },
+        setRate(r) { rate = r; },
+        onState(h) { handlers.push(h); return () => { handlers = handlers.filter((x) => x !== h); }; },
+      };
+      return api;
+    },
+  };
+  if (typeof module !== 'undefined') module.exports = MI.browserTTS;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Plataforma "PWA": narrador via servidor (qualquer modelo), aventuras em arquivos no servidor,
+// voz ElevenLabs via /api/tts (voz do narrador e das personagens femininas), ditado pelo navegador.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const j = async (path, method, body) => {
+    const r = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (r.status === 401) { location.href = '/login'; throw Object.assign(new Error('sessão'), { code: 'session_expired' }); }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(data.error || r.statusText), { code: 'upstream_error' });
+    return data;
+  };
+  const A = '/api/store/adventures';
+  const store = {
+    list: () => j(A, 'GET'),
+    create: (a) => j(A, 'POST', { adv: a }),
+    patch: (id, p) => j(`${A}/${id}`, 'PATCH', { patch: p }),
+    messages: (id) => j(`${A}/${id}/messages`, 'GET'),
+    add: (id, m) => j(`${A}/${id}/messages`, 'POST', { messages: [m] }),
+    addMany: (id, msgs) => j(`${A}/${id}/messages`, 'POST', { messages: msgs }),
+    trim: (id, keep) => j(`${A}/${id}/trim`, 'POST', { keep }),
+    remove: (id) => j(`${A}/${id}`, 'DELETE'),
+  };
+
+  // ---- Narrador: SSE do servidor ----
+  async function stream(req, o = {}) {
+    let acc = '', truncated = false;
+    let r;
+    try {
+      r = await fetch('/api/llm/stream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...req, tier: o.tier || 'default' }), signal: o.signal });
+    } catch (e) {
+      throw e && e.name === 'AbortError' ? { code: 'cancelled', message: 'cancelado', text: acc } : { code: 'upstream_error', message: String(e) };
+    }
+    if (r.status === 401) { location.href = '/login'; throw { code: 'session_expired', message: 'sessão expirada' }; }
+    if (!r.ok) throw { code: 'upstream_error', message: (await r.json().catch(() => ({}))).error || r.statusText };
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (!ev.startsWith('data:')) continue;
+          const m = JSON.parse(ev.slice(5));
+          if (m.type === 'token') { acc += m.text; if (o.onText) o.onText({ text: acc, delta: m.text }); }
+          else if (m.type === 'done') truncated = !!m.truncated;
+          else if (m.type === 'error') throw { code: m.code || 'upstream_error', message: m.error, text: acc };
+        }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw { code: 'cancelled', message: 'cancelado', text: acc };
+      throw e && e.code ? e : { code: 'upstream_error', message: String(e), text: acc };
+    }
+    if (!acc.trim()) throw { code: 'empty_completion', message: 'sem texto' };
+    return { text: acc, truncated };
+  }
+  const llm = {
+    stream,
+    complete: async (req, o = {}) => (await stream(req, { tier: o.tier || 'quick' })).text,
+    json: async (req, o = {}) => {
+      const r = await fetch('/api/llm/json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...req, tier: o.tier || 'quick' }) });
+      if (r.status === 401) { location.href = '/login'; throw { code: 'session_expired', message: 'sessão expirada' }; }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw { code: d.code || 'upstream_error', message: d.error || r.statusText };
+      if (!d.json) throw { code: 'invalid_json', message: 'resposta sem JSON', text: d.text };
+      return d.json;
+    },
+  };
+
+  // ---- Voz ElevenLabs (via servidor): um trecho por vez, o próximo já sendo buscado ----
+  const player = new Audio();
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  let gen = 0, ttsHandlers = [], unlocked = false;
+  const emit = (state) => ttsHandlers.forEach((h) => h({ state }));
+  const endPlayback = () => { const f = player.onended; player.onended = null; player.pause(); if (f) f(); };
+  async function clip(seg) {
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: seg.text, voice: seg.voice, who: seg.who, voiceId: seg.pick && seg.pick.eleven }) });
+    if (!r.ok) throw { code: 'upstream_error', message: (await r.json().catch(() => ({}))).error || 'falha na voz' };
+    return URL.createObjectURL(await r.blob());
+  }
+  const ttsApi = {
+    kind: 'eleven', maxChars: 2400, merge: true, voices: [], rate: false,
+    unlock() { if (unlocked) return; unlocked = true; player.src = SILENT; player.play().catch(() => {}); },
+    async speak(segments, o = {}) {
+      if (!segments.length) return;
+      const me = ++gen; endPlayback(); emit('speaking');
+      let next = clip(segments[0]);
+      try {
+        await next.then(() => {}, async (e) => {   // a ElevenLabs falhou antes de tocar: usa a voz do navegador
+          if (!ttsApi.fallback) throw e;
+          next = null; emit('idle');
+          await ttsApi.fallback.speak(segments.flatMap((s) => (MI.speech.segments(s.text, { maxChars: ttsApi.fallback.maxChars }).map((x) => ({ ...s, text: x.text })))), o);
+          throw { fallback: true };
+        });
+        for (let i = 0; i < segments.length; i++) {
+          const url = await next;
+          if (me !== gen) { URL.revokeObjectURL(url); return; }
+          next = i + 1 < segments.length ? clip(segments[i + 1]) : null;
+          if (next) next.catch(() => {});
+          await new Promise((ok, no) => { player.onended = ok; player.onerror = () => no({ code: 'upstream_error', message: 'não consegui tocar o áudio' }); player.src = url; player.play().catch(() => no({ code: 'upstream_error', message: 'o navegador bloqueou o áudio' })); });
+          URL.revokeObjectURL(url);
+          if (me !== gen) return;
+        }
+      } catch (e) { if (e && e.fallback) return { fallback: true }; throw e; }
+      finally { if (me === gen) emit('idle'); }
+    },
+    async stop() { gen++; endPlayback(); emit('idle'); if (ttsApi.fallback) ttsApi.fallback.stop(); },
+    onState(h) { ttsHandlers.push(h); return () => { ttsHandlers = ttsHandlers.filter((x) => x !== h); }; },
+  };
+
+  // ---- Ditado: reconhecimento de voz do navegador (Chrome/Edge) ----
+  const SR = root.SpeechRecognition || root.webkitSpeechRecognition;
+  let rec = null, sttP = [], sttF = [], sttS = [], recEnded = null;
+  const sttApi = SR ? {
+    start() {
+      return new Promise((ok, no) => {
+        rec = new SR(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+        let first = true, failed = null;
+        rec.onstart = () => { sttS.forEach((h) => h({ state: 'listening' })); ok(); };
+        rec.onresult = (e) => {
+          let interim = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) { const t = r[0].transcript.trim(); sttF.forEach((h) => h({ text: (first ? '' : ' ') + t })); first = false; }
+            else interim += r[0].transcript;
+          }
+          sttP.forEach((h) => h({ text: interim }));
+        };
+        rec.onerror = (e) => { failed = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'not_granted' : e.error === 'no-speech' || e.error === 'aborted' ? null : 'upstream_error'; if (failed) no({ code: failed, message: e.error }); };
+        rec.onend = () => { sttP.forEach((h) => h({ text: '' })); sttS.forEach((h) => h({ state: 'idle', reason: failed || 'stopped' })); if (recEnded) { recEnded(); recEnded = null; } };
+        try { rec.start(); } catch (e) { no({ code: 'upstream_error', message: String(e) }); }
+      });
+    },
+    stop() { return new Promise((ok) => { if (!rec) return ok(); recEnded = ok; try { rec.stop(); } catch { ok(); } }); },
+    onPartial: (h) => { sttP.push(h); },
+    onFinal: (h) => { sttF.push(h); },
+    onState: (h) => { sttS.push(h); },
+  } : null;
+
+  const filesApi = {
+    async save(filename, text) {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return { status: 'saved' };
+    },
+  };
+
+  // Service worker + botão "Instalar app" (Chrome/Edge) + dica para iPhone
+  let deferredInstall = null;
+  function setupInstall() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+    const btn = document.getElementById('installBtn'), note = document.getElementById('installNote');
+    if (!btn) return;
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (standalone) return;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; btn.hidden = false; });
+    window.addEventListener('appinstalled', () => { btn.hidden = true; deferredInstall = null; });
+    btn.onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; btn.hidden = true; };
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent) && note) {
+      note.textContent = 'Para instalar: toque em Compartilhar e depois em "Adicionar à Tela de Início".';
+      note.hidden = false;
+    }
+  }
+
+  const P = (MI.platform = {
+    name: 'pwa',
+    caps: { voiceTags: true },
+    store, llm, tts: null, stt: sttApi, files: filesApi,
+    async init() {
+      const st = P.fetchStatus ? await P.fetchStatus() : await j('/api/status', 'GET');
+      const browser = MI.browserTTS && MI.browserTTS.create();
+      ttsApi.fallback = browser;
+      P.engines = [st.tts && { id: 'eleven', label: 'ElevenLabs', tts: ttsApi }, browser && { id: 'browser', label: 'Voz do navegador (Google/Microsoft)', tts: browser }].filter(Boolean);
+      P.useEngine = (id) => { const e = P.engines.find((x) => x.id === id) || P.engines[0]; P.tts = e ? e.tts : null; return e ? e.id : null; };
+      P.useEngine(null);
+      P.canPlay = true;
+      setupInstall();
+      return st.provider === 'mock'
+        ? { status: '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.', warn: true, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' }
+        : { status: `IA: ${st.provider} · ${st.model}`, warn: false, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' };
+    },
+    voiceNote: () => 'Ditado indisponível neste navegador. Use Chrome ou Edge, ou o microfone do teclado do celular.',
+  });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Modo "só navegador" (GitHub Pages): sem servidor. Vem DEPOIS de pwa.js e troca o que depende dele.
+// Aventuras no IndexedDB do aparelho; a IA é chamada direto do navegador com a chave guardada só neste aparelho.
+(function (root) {
+  const MI = root.MI, P = MI.platform;
+
+  /* ---------- Armazenamento: IndexedDB ---------- */
+  const DB = 'mestre-ia';
+  let dbp = null;
+  const open = () => (dbp = dbp || new Promise((ok, no) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('adv', { keyPath: 'id' }); d.createObjectStore('msgs', { keyPath: ['adv', 'i'] }).createIndex('adv', 'adv'); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const run = async (stores, mode, fn) => {
+    const d = await open();
+    return new Promise((ok, no) => {
+      const tx = d.transaction(stores, mode); let out;
+      Promise.resolve(fn(...stores.map((s) => tx.objectStore(s)))).then((v) => { out = v; }, no);
+      tx.oncomplete = () => ok(out); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error);
+    });
+  };
+  const req = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const msgsOf = (s, id) => req(s.index('adv').getAll(id)).then((l) => l.sort((a, b) => a.i - b.i).map(({ adv, ...m }) => m));
+  const store = {
+    list: () => run(['adv'], 'readonly', (a) => req(a.getAll())).then((l) => l.sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0))),
+    create: (a) => run(['adv'], 'readwrite', (s) => req(s.put(a))),
+    patch: (id, p) => run(['adv'], 'readwrite', async (s) => { const cur = await req(s.get(id)); if (cur) await req(s.put({ ...cur, ...p, id })); }),
+    messages: (id) => run(['msgs'], 'readonly', (s) => msgsOf(s, id)),
+    add: (id, m) => store.addMany(id, [m]),
+    addMany: (id, list) => run(['msgs'], 'readwrite', async (s) => { for (const m of list) await req(s.put({ ...m, adv: id })); }),
+    trim: (id, keep) => run(['msgs'], 'readwrite', async (s) => { for (const m of await req(s.index('adv').getAll(id))) if (m.i >= keep) await req(s.delete([id, m.i])); }),
+    remove: (id) => run(['adv', 'msgs'], 'readwrite', async (a, s) => { await req(a.delete(id)); for (const m of await req(s.index('adv').getAll(id))) await req(s.delete([id, m.i])); }),
+  };
+
+  /* ---------- Conexão com a IA (fica só neste aparelho) ---------- */
+  const KEY = 'mi-conn';
+  const PRESETS = {
+    anthropic: { label: 'Claude (Anthropic)', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', quick: 'claude-haiku-5-5' },
+    openrouter: { label: 'OpenRouter (vários modelos)', base: 'https://openrouter.ai/api/v1', model: '', quick: '' },
+    openai: { label: 'Outra API compatível com OpenAI', base: 'https://api.openai.com/v1', model: '', quick: '' },
+  };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const keep = (c) => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch {} };
+  const ready = (c) => !!(c.key && c.model);
+  const LLMErr = (message, code, text) => ({ code, message, text });
+  const codeFor = (s) => (s === 429 ? 'rate_limited' : s === 401 || s === 403 ? 'not_granted' : 'upstream_error');
+
+  async function* sse(body) {
+    const dec = new TextDecoder(), reader = body.getReader(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+        const data = ev.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n');
+        if (data) yield data;
+      }
+    }
+  }
+  async function stream(rq, o = {}) {
+    const c = load();
+    if (!ready(c)) throw LLMErr('Conecte uma IA em "Conectar IA" na barra lateral.', 'not_granted');
+    const model = (o.tier === 'quick' && c.quick) || c.model, maxTokens = rq.task === 'summary' ? 900 : 1400;
+    let acc = '', truncated = false, r;
+    const system = rq.system, messages = rq.messages;
+    try {
+      r = c.provider === 'anthropic'
+        ? await fetch(c.base.replace(/\/$/, '') + '/messages', { method: 'POST', signal: o.signal,
+            headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+            body: JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages, stream: true }) })
+        : await fetch(c.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal: o.signal,
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.key },
+            body: JSON.stringify({ model, max_tokens: maxTokens, stream: true, messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages] }) });
+    } catch (e) { throw e && e.name === 'AbortError' ? LLMErr('cancelado', 'cancelled', acc) : LLMErr('Sem conexão com a IA. Veja a internet e a chave.', 'upstream_error'); }
+    if (!r.ok) throw LLMErr(`IA ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`, codeFor(r.status));
+    try {
+      for await (const data of sse(r.body)) {
+        if (data === '[DONE]') break;
+        let j; try { j = JSON.parse(data); } catch { continue; }
+        let t = '';
+        if (c.provider === 'anthropic') { if (j.type === 'content_block_delta' && j.delta && j.delta.text) t = j.delta.text; else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason === 'max_tokens') truncated = true; }
+        else { const ch = j.choices && j.choices[0]; if (ch && ch.delta && ch.delta.content) t = ch.delta.content; if (ch && ch.finish_reason === 'length') truncated = true; }
+        if (t) { acc += t; if (o.onText) o.onText({ text: acc, delta: t }); }
+      }
+    } catch (e) { throw e && e.name === 'AbortError' ? LLMErr('cancelado', 'cancelled', acc) : LLMErr(String(e), 'upstream_error', acc); }
+    if (!acc.trim()) throw LLMErr('sem texto', 'empty_completion');
+    return { text: acc, truncated };
+  }
+  P.llm = {
+    stream,
+    complete: async (rq, o = {}) => (await stream(rq, { tier: o.tier || 'quick' })).text,
+    json: async (rq, o = {}) => {
+      const text = (await stream(rq, { tier: o.tier || 'quick' })).text, j = MI.prompt.extractJson(text);
+      if (!j) throw LLMErr('resposta sem JSON', 'invalid_json', text);
+      return j;
+    },
+  };
+  P.store = store;
+  P.name = 'pages';
+
+  /* ---------- Janela "Conectar IA" ---------- */
+  function connectDialog() {
+    const c = { provider: 'anthropic', ...PRESETS.anthropic, ...load() };
+    const d = document.createElement('dialog'); d.id = 'connDlg'; d.className = 'dlg';
+    const mk = (t, tag = 'input', type = 'text') => { const l = document.createElement('label'); l.append(document.createTextNode(t)); const i = document.createElement(tag); if (tag === 'input') i.type = type; l.append(i); d.append(l); return i; };
+    const h = document.createElement('h3'); h.textContent = 'Conectar IA'; d.append(h);
+    const info = document.createElement('p'); info.className = 'hint';
+    info.textContent = 'A chave fica só neste aparelho e nunca vai para o GitHub. Quem abrir este site em outro aparelho precisa colocar a própria chave.'; d.append(info);
+    const pv = mk('Serviço', 'select'); for (const [k, v] of Object.entries(PRESETS)) { const o = document.createElement('option'); o.value = k; o.textContent = v.label; pv.append(o); }
+    const key = mk('Chave de API', 'input', 'password'), base = mk('Endereço da API'), model = mk('Modelo do narrador'), quick = mk('Modelo rápido (opcional, para ficha e resumo)');
+    key.autocomplete = 'off';
+    pv.value = c.provider; key.value = c.key || ''; base.value = c.base; model.value = c.model || ''; quick.value = c.quick || '';
+    pv.onchange = () => { const p = PRESETS[pv.value]; base.value = p.base; model.value = p.model; quick.value = p.quick; };
+    const err = document.createElement('div'); err.className = 'err'; d.append(err);
+    const act = document.createElement('div'); act.className = 'actions';
+    const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Cancelar'; no.onclick = () => d.close();
+    const ok = document.createElement('button'); ok.className = 'btn'; ok.textContent = 'Salvar';
+    ok.onclick = () => {
+      if (!key.value.trim() || !model.value.trim()) { err.textContent = 'Preencha a chave e o modelo.'; return; }
+      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim() });
+      d.close(); paintStatus();
+    };
+    act.append(no, ok); d.append(act); d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
+  }
+  function paintStatus() {
+    const c = load(), s = document.getElementById('status');
+    if (s) { s.textContent = ready(c) ? `IA: ${PRESETS[c.provider] ? PRESETS[c.provider].label : c.provider} · ${c.model}` : '⚠ Nenhuma IA conectada. Toque em "Conectar IA".'; s.classList.toggle('warn', !ready(c)); }
+  }
+
+  P.fetchStatus = async () => ({ provider: 'pages', tts: false });   // não há servidor para perguntar
+  const baseInit = P.init;
+  P.init = async () => {
+    await baseInit.call(P);   // monta vozes do navegador e o botão de instalar
+    P.engines = (P.engines || []).filter((e) => e.id === 'browser');
+    P.useEngine(null);
+    const foot = document.querySelector('.side-foot');
+    if (foot && !document.getElementById('connBtn')) { const b = document.createElement('button'); b.className = 'btn ghost'; b.id = 'connBtn'; b.textContent = '🔌 Conectar IA'; b.onclick = connectDialog; foot.prepend(b); }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
+    const c = load();
+    return { status: ready(c) ? `IA: ${PRESETS[c.provider] ? PRESETS[c.provider].label : c.provider} · ${c.model}` : '⚠ Nenhuma IA conectada. Toque em "Conectar IA".', warn: !ready(c), emptyHint: 'Nenhuma aventura ainda. Conecte uma IA e crie a primeira. Para trazer as suas, use Importar.' };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Som procedural (WebAudio, sem arquivos): ambiente por cena e efeitos dos dados.
+// Nada toca nem é criado antes de um clique: enable() precisa ser chamado de um gesto do usuário.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const AC = root.AudioContext || root.webkitAudioContext;
+  const supported = !!AC;
+
+  let ctx = null, master = null, enabled = false, volume = 0.5, ducked = false, current = '', bed = null, noiseBuf = null;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const safe = (fn) => { try { return fn(); } catch (e) { /* som é opcional: nunca derruba o jogo */ } };
+
+  function level() { return volume * (ducked ? 0.3 : 1); }
+  function applyLevel() { if (master) master.gain.setTargetAtTime(enabled ? level() : 0, ctx.currentTime, 0.25); }
+
+  function noise() {   // 2 s de ruído branco, reaproveitado em tudo
+    if (noiseBuf) return noiseBuf;
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  function loopNoise(out, type, freq, q = 0.7, gain = 1) {
+    const src = ctx.createBufferSource(); src.buffer = noise(); src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.value = gain;
+    src.connect(f); f.connect(g); g.connect(out); src.start();
+    return { src, f, g };
+  }
+  function lfo(param, rate, depth) {   // variação lenta de um parâmetro
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(param); o.start();
+    return o;
+  }
+  function burst(out, { freq = 2000, q = 2, dur = 0.05, gain = 0.3, type = 'bandpass' } = {}) {   // estalo/gota curta
+    const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noise();
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(out); src.start(t, Math.random(), dur + 0.02);
+  }
+  function tone(out, { freq = 800, to = null, dur = 0.2, gain = 0.15, type = 'sine', at = 0 } = {}) {
+    const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  // agenda `fn` em intervalos aleatórios até a cena parar
+  function every(list, min, max, fn) {
+    let stopped = false, id;
+    const tick = () => { if (stopped) return; safe(fn); id = setTimeout(tick, rnd(min, max) * 1000); };
+    id = setTimeout(tick, rnd(min, max) * 1000);
+    list.push(() => { stopped = true; clearTimeout(id); });
+  }
+  function echoBus(out) {
+    const d = ctx.createDelay(1); d.delayTime.value = 0.34;
+    const fb = ctx.createGain(); fb.gain.value = 0.45; const wet = ctx.createGain(); wet.gain.value = 0.6;
+    d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(out);
+    const dry = ctx.createGain(); dry.connect(out); dry.connect(d);
+    return dry;
+  }
+
+  const BUILD = {
+    chuva(out, stops) {
+      loopNoise(out, 'highpass', 900, 0.5, 0.22); loopNoise(out, 'lowpass', 5200, 0.5, 0.22);
+      every(stops, 0.03, 0.12, () => burst(out, { freq: rnd(2500, 5500), q: 3, dur: 0.03, gain: rnd(0.05, 0.16) }));
+    },
+    vento(out) {
+      const n = loopNoise(out, 'bandpass', 420, 0.8, 0.55);
+      lfo(n.f.frequency, 0.09, 220); lfo(n.g.gain, 0.13, 0.25);
+    },
+    fogueira(out, stops) {
+      loopNoise(out, 'lowpass', 420, 0.5, 0.35);
+      every(stops, 0.08, 0.6, () => burst(out, { freq: rnd(900, 2600), q: 4, dur: rnd(0.02, 0.07), gain: rnd(0.15, 0.4) }));
+    },
+    caverna(out, stops) {
+      loopNoise(out, 'lowpass', 160, 0.7, 0.4);
+      const bus = echoBus(out);
+      every(stops, 1.5, 5, () => tone(bus, { freq: rnd(900, 1500), to: rnd(450, 700), dur: 0.14, gain: 0.18 }));
+    },
+    taverna(out, stops) {
+      const n = loopNoise(out, 'bandpass', 320, 0.4, 0.45);
+      lfo(n.g.gain, 0.2, 0.18);
+      every(stops, 4, 12, () => { const f = rnd(2200, 3200); tone(out, { freq: f, dur: 0.35, gain: 0.07 }); tone(out, { freq: f * 1.5, dur: 0.25, gain: 0.04, at: 0.04 }); });
+    },
+    floresta(out, stops) {
+      const n = loopNoise(out, 'lowpass', 650, 0.6, 0.18); lfo(n.g.gain, 0.11, 0.08);
+      every(stops, 2, 7, () => {
+        const base = rnd(2200, 3600), k = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < k; i++) tone(out, { freq: base, to: base * rnd(0.8, 1.3), dur: 0.09, gain: 0.07, at: i * 0.12 });
+      });
+    },
+    cidade(out, stops) {
+      const n = loopNoise(out, 'bandpass', 380, 0.4, 0.28); lfo(n.g.gain, 0.17, 0.1);
+      every(stops, 6, 16, () => tone(out, { freq: rnd(180, 260), to: 90, dur: 0.5, gain: 0.05 }));
+    },
+    silencio() {},
+  };
+
+  function stopBed(b, fade = 1.2) {
+    if (!b) return;
+    b.stops.forEach((s) => safe(s));
+    safe(() => { b.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); });
+    setTimeout(() => safe(() => b.out.disconnect()), fade * 1000 + 300);
+  }
+  function startBed(name) {
+    const out = ctx.createGain(); out.gain.value = 0; out.connect(master);
+    const stops = [];
+    safe(() => BUILD[name](out, stops));
+    out.gain.setTargetAtTime(1, ctx.currentTime, 0.5);
+    return { name, out, stops };
+  }
+
+  const A = (MI.audio = {
+    supported,
+    state: () => (ctx ? ctx.state : null),     // null = nada foi criado ainda
+    current: () => (bed ? bed.name : ''),
+    isOn: () => enabled,
+    // Chamar só de dentro de um clique.
+    enable(on) {
+      if (!supported) return false;
+      if (on) {
+        if (!ctx) { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination); }
+        safe(() => ctx.resume());
+        enabled = true; applyLevel();
+        if (current && !bed) bed = startBed(current);
+      } else {
+        enabled = false; applyLevel();
+        stopBed(bed); bed = null;
+      }
+      return enabled;
+    },
+    setAmbience(name) {
+      name = BUILD[name] ? name : '';
+      if (name === current) return;
+      current = name;
+      if (!enabled || !ctx) return;
+      stopBed(bed); bed = name ? startBed(name) : null;
+    },
+    setVolume(v) { volume = Math.max(0, Math.min(1, +v || 0)); applyLevel(); },
+    duck(on) { ducked = !!on; applyLevel(); },
+    // 'roll' (rolando), 'crit', 'fumble'
+    dice(kind) {
+      if (!enabled || !ctx) return;
+      safe(() => {
+        if (kind === 'roll') for (let i = 0; i < 7; i++) setTimeout(() => safe(() => burst(master, { freq: rnd(1400, 2600), q: 5, dur: 0.04, gain: rnd(0.25, 0.5) })), i * 95 + rnd(0, 30));
+        else if (kind === 'crit') [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(master, { freq: f, dur: 0.45, gain: 0.16, at: i * 0.09 }));
+        else if (kind === 'fumble') { tone(master, { freq: 200, to: 60, dur: 0.6, gain: 0.3, type: 'sawtooth' }); tone(master, { freq: 110, to: 45, dur: 0.7, gain: 0.25, at: 0.05 }); }
+      });
+    },
+  });
+  if (typeof module !== 'undefined') module.exports = A;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Interface do Mestre IA. Fala só com MI.platform (artefato ou PWA) e com o núcleo MI.*.
+(function () {
+  const A = MI.audio;
+  const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK } = MI;
+  const P = MI.platform;
+  const ATTRS = D.ATTRS, fmt = D.fmt;
+  const SHOW = 60;   // mensagens desenhadas de uma vez
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const S = { cine: false, adventures: [], cur: null, msgs: [], shown: 0, busy: false, mode: 'act', ctl: null, narrate: true, info: null, tab: 'hero', showRecap: false };
+  // Preferências por aparelho (voz, velocidade); nunca guardam aventuras
+  const pref = (k, d) => { try { const v = localStorage.getItem('mestre-ia:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+  const setPref = (k, v) => { try { localStorage.setItem('mestre-ia:' + k, JSON.stringify(v)); } catch {} };
+  const hasTTS = () => !!P.tts;
+  const colorFor = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 62% 68%)`; };
+  let toastT;
+  function toast(t) { const n = $('#toast'); if (!n) return; n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { n.hidden = true; }, 2600); }
+  const save = (patch) => P.store.patch(S.cur.id, patch);
+
+  /* ---------- Memória: resumo reescrito + "Anteriormente" ---------- */
+  async function maybeSummarize(a, msgs) {
+    if (!P.canPlay || !PR.shouldSummarize(a, msgs)) return;
+    const req = PR.buildSummaryRequest(a, msgs);
+    try {
+      const r = PR.parseSummary(await P.llm.json(req, { tier: 'quick' }));
+      if (!r) return;
+      a.summary = r.summary; a.summarizedUpTo = req.upTo;
+      const patch = { summary: a.summary, summarizedUpTo: req.upTo };
+      if (r.recap) { a.recap = r.recap; a.recapAt = msgs.length; patch.recap = a.recap; patch.recapAt = a.recapAt; }
+      await P.store.patch(a.id, patch);
+    } catch (e) { /* o resumo é opcional: tenta de novo na próxima jogada */ }
+  }
+
+  /* ---------- Diretor de cena: atualiza elenco, ficha e fatos depois de cada resposta ---------- */
+  async function runDirector(a, msgs) {
+    if (!P.canPlay || a.prefs.autoSheet === false) return;
+    try {
+      const patch = await P.llm.json(PR.buildDirectorRequest(a, msgs), { tier: 'quick' });
+      const r = ST.applyDirector(a, PR.extractJson(JSON.stringify(patch)) || patch, msgs.length - 1);
+      Object.assign(a, r);
+      if (S.cur && S.cur.id === a.id) { Object.assign(S.cur, r); renderPanel(); renderScene(); }
+      await P.store.patch(a.id, { cast: r.cast, castArchive: r.castArchive, state: r.state, facts: r.facts });
+    } catch (e) { /* o jogo segue sem atualizar a ficha */ }
+  }
+
+  /* ---------- Lista e abertura ---------- */
+  async function refreshList() {
+    let failed = false;
+    try { S.adventures = (await P.store.list()).map(ST.withDefaults); } catch { S.adventures = []; failed = true; }
+    const list = $('#list'); list.replaceChildren();
+    if (failed) list.append(el('div', 'hint', 'Não consegui carregar as aventuras salvas. Recarregue a página.'));
+    else if (!S.adventures.length) list.append(el('div', 'hint', S.info.emptyHint));
+    for (const a of S.adventures) {
+      const b = el('button', 'item' + (S.cur && S.cur.id === a.id ? ' active' : ''));
+      b.append(el('b', '', a.title + (ST.isAdultContent(a) ? ' 🔞' : '')), el('small', '', `${a.character?.name || ''} · ${new Date(a.updatedAt).toLocaleDateString('pt-BR')}`));
+      b.onclick = () => { openAdv(a.id); $('#side').classList.remove('open'); };
+      list.append(b);
+    }
+  }
+  function showEmpty() {
+    const m = $('#main'); m.replaceChildren(); document.body.classList.remove('panel-open');
+    const top = el('div', 'top menu-only');
+    const mb = el('button', 'btn ghost menu', '☰ Minhas aventuras'); mb.onclick = () => $('#side').classList.toggle('open');
+    top.append(mb);
+    const e = el('div', 'empty'), w = el('div');
+    w.append(el('h2', '', 'Sua mesa está pronta'),
+      el('p', '', 'Crie uma aventura e diga ou faça o que quiser. Fale, aja, pergunte ao mestre ou role os dados.'));
+    const b = el('button', 'btn', '+ Nova aventura'); b.onclick = openNew;
+    w.append(b); e.append(w); m.append(top, e);
+  }
+  async function openAdv(id) {
+    const found = S.adventures.find((a) => a.id === id); if (!found) return;
+    S.cur = { ...found };
+    S.msgs = await P.store.messages(id);
+    S.shown = Math.max(0, S.msgs.length - SHOW);
+    S.showRecap = S.msgs.length >= 10 && !!S.cur.recap;
+    renderGame(); refreshList();
+    if (!S.msgs.length) turn({ autoStart: true, mode: 'act' });
+  }
+
+  /* ---------- Tela de jogo ---------- */
+  function renderGame() {
+    const a = S.cur;
+    document.body.classList.remove('panel-open');
+    $('#main').innerHTML = `
+    <div class="top"><button class="btn ghost menu" id="menuBtn" aria-label="Aventuras">☰</button>
+      <h2></h2><span class="tag" id="t-char"></span><span class="tag" id="t-mat"></span>
+      <span class="voice" id="voiceBox" hidden>
+        <button class="btn ghost" id="narrBtn" title="Ler as respostas do mestre em voz alta"></button>
+        <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
+      </span>
+      <span class="voice" id="soundBox" hidden><button class="btn ghost" id="soundBtn" aria-pressed="false" title="Som ambiente e efeitos dos dados">🎧 Som</button><input type="range" id="vol" min="0" max="100" aria-label="Volume do som" hidden></span>
+      <button class="btn ghost" id="cineBtn" title="Modo cinema: tela cheia, um parágrafo por vez">🎬 Cinema</button>
+      <button class="btn ghost" id="setBtn" title="Configurações da aventura" aria-label="Configurações da aventura">⚙</button>
+      <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
+      <button class="btn ghost" id="stopBtn" hidden>■ Parar</button>
+      <button class="btn ghost danger" id="delBtn">Apagar</button></div>
+    <div class="game">
+      <div class="stage" id="stage">
+        <div class="scene" id="scene" hidden></div>
+        <div class="agebar" id="agebar" hidden><span>Idade do personagem não informada.</span><button class="btn ghost" id="ageBtn">Informar</button></div>
+        <div class="log" id="log"><div class="col" id="colx"></div></div>
+        <div class="toast" id="toast" hidden></div>
+        <div class="composer"><div class="col">
+          <div class="tabs" id="tabs">
+            <button class="tab" data-m="say">💬 Falar</button><button class="tab" data-m="act">⚔ Agir</button>
+            <button class="tab" data-m="ask">❓ Perguntar ao mestre</button><button class="tab" data-m="roll">🎲 Dados</button>
+            <button class="tab idea" id="inspBtn" title="Três ideias do que fazer">💡 Inspiração</button></div>
+          <div class="chips" id="ideas"></div>
+          <div class="opts" id="opts"></div>
+          <div class="row"><textarea id="inp" rows="1" aria-label="Sua jogada"></textarea><button class="btn mic" id="mic" hidden>🎤</button><button class="btn" id="send">Enviar</button></div>
+          <label class="checkline" id="autoLine" hidden><input type="checkbox" id="autoSend"> Enviar sozinho quando eu terminar de falar</label>
+          <div class="hint" id="vnote" style="padding:6px 0 0"></div>
+        </div></div>
+      </div>
+      <section class="panel" id="panel">
+        <div class="ptabs" id="ptabs"><button class="ptab" data-t="hero">Herói</button><button class="ptab" data-t="cast">Elenco</button><button class="ptab" data-t="diary">Diário</button></div>
+        <div class="pbody" id="pbody"></div>
+      </section>
+    </div>
+    <nav class="bottomnav" id="bnav"><button data-n="table">Mesa</button><button data-n="hero">Ficha</button><button data-n="cast">Elenco</button><button data-n="diary">Diário</button></nav>`;
+    $('.top h2').textContent = a.title;
+    $('#t-char').textContent = a.character.name;
+    paintAdultTag();
+    renderLog(); renderScene(); renderPanel(); paintAgeBar();
+    $('#tabs').onclick = (e) => { const t = e.target.closest('.tab[data-m]'); if (t) setMode(t.dataset.m); };
+    $('#inspBtn').onclick = inspire;
+    $('#send').onclick = send;
+    $('#inp').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    $('#inp').addEventListener('input', autoGrow);
+    $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+    $('#stopBtn').onclick = () => S.ctl && S.ctl.abort();
+    $('#undoBtn').onclick = undo;
+    $('#setBtn').onclick = () => openSettings();
+    $('#cineBtn').onclick = openCine;
+    setupSound();
+    $('#ageBtn').onclick = () => openSettings(true);
+    $('#ptabs').onclick = (e) => { const t = e.target.closest('.ptab'); if (t) { S.tab = t.dataset.t; renderPanel(); } };
+    $('#bnav').onclick = (e) => { const b = e.target.closest('button'); if (b) setNav(b.dataset.n); };
+    armDelete($('#delBtn'));
+    setupVoice();
+    setMode(S.mode); setBusy(S.busy); scroll(true);
+  }
+  function paintAdultTag() {
+    const adult = ST.isAdultContent(S.cur), t = $('#t-mat');
+    t.textContent = '🔞 adulto'; t.hidden = !adult;
+  }
+  function paintAgeBar() { const b = $('#agebar'); if (b) b.hidden = !!S.cur.character.age; }
+  function setNav(n) {
+    const open = n !== 'table';
+    document.body.classList.toggle('panel-open', open);
+    if (open) { S.tab = n; renderPanel(); }
+    document.querySelectorAll('#bnav button').forEach((b) => b.classList.toggle('on', b.dataset.n === (open ? n : 'table')));
+  }
+  function renderScene() {
+    const st = S.cur.state, box = $('#scene'), stage = $('#stage'); if (!box) return;
+    const bits = [st.location && '📍 ' + st.location, st.time && '🕯 ' + st.time, st.weather && '☁ ' + st.weather].filter(Boolean);
+    box.replaceChildren(...bits.map((b) => el('span', '', b))); box.hidden = !bits.length;
+    const tone = ST.sceneTone(st); stage.dataset.time = tone.time; stage.dataset.weather = tone.weather;
+    A.setAmbience(st.ambience || { chuva: 'chuva', tempestade: 'chuva', vento: 'vento' }[tone.weather] || '');
+  }
+
+  // Confirmação dentro da página (confirm() não funciona no artefato)
+  function armDelete(btn) {
+    let t;
+    btn.onclick = async () => {
+      if (btn.dataset.armed) {
+        clearTimeout(t); await P.store.remove(S.cur.id); S.cur = null; S.msgs = []; await refreshList(); showEmpty(); return;
+      }
+      btn.dataset.armed = '1'; btn.textContent = 'Confirmar?';
+      t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Apagar'; }, 3000);
+    };
+  }
+  function autoGrow() { const t = $('#inp'); if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }
+  function attrOptions(blank) {
+    return `<option value="">${blank}</option>` + ATTRS.map((a) => `<option value="${a}">${a} (${fmt(S.cur.character.attributes?.[a] ?? 0)})</option>`).join('');
+  }
+  const DC_OPTS = '<option value="">sem CD</option><option value="10">CD 10 · fácil</option><option value="12">CD 12</option><option value="15">CD 15 · média</option><option value="18">CD 18</option><option value="20">CD 20 · difícil</option>';
+  const ADV_OPTS = '<option value="">normal</option><option value="vantagem">vantagem</option><option value="desvantagem">desvantagem</option>';
+  function setMode(m) {
+    S.mode = m;
+    document.querySelectorAll('.tab[data-m]').forEach((t) => t.classList.toggle('on', t.dataset.m === m));
+    $('#inp').placeholder = { say: 'O que seu personagem diz em voz alta?', act: 'O que seu personagem faz?', ask: 'Pergunte ao mestre (não avança a história)…', roll: 'Motivo da rolagem (opcional)' }[m];
+    $('#opts').innerHTML = m === 'act' ? `<label for="attr" style="margin:0">Testar com</label><select id="attr">${attrOptions('sem dado')}</select><select id="dc" aria-label="Dificuldade">${DC_OPTS}</select><select id="adv" aria-label="Vantagem">${ADV_OPTS}</select>`
+      : m === 'roll' ? `<input type="number" id="cnt" value="1" min="1" max="10" aria-label="Quantidade"><select id="sides" aria-label="Dado">${D.SIDES.map((s) => `<option value="${s}"${s === 20 ? ' selected' : ''}>d${s}</option>`).join('')}</select>
+         <span>+</span><input type="number" id="mod" value="0" aria-label="Modificador"><select id="attr" aria-label="Atributo">${attrOptions('sem atributo')}</select><select id="dc" aria-label="Dificuldade">${DC_OPTS}</select><select id="adv" aria-label="Vantagem">${ADV_OPTS}</select>` : '';
+    $('#inp').focus();
+  }
+  function setBusy(b) {
+    S.busy = b;
+    const s = $('#send'); if (s) s.disabled = b || !P.canPlay;
+    const st = $('#stopBtn'); if (st) st.hidden = !b;
+    const u = $('#undoBtn'); if (u) u.disabled = b;
+    const mc = $('#mic'); if (mc) mc.disabled = b;
+    const ib = $('#inspBtn'); if (ib) ib.disabled = b;
+  }
+
+  /* ---------- Mensagens ---------- */
+  function renderLog() {
+    const box = $('#colx'); box.replaceChildren();
+    if (S.shown > 0) {
+      const lm = el('button', 'loadmore', `Carregar anteriores (${S.shown})`);
+      lm.onclick = () => { const l = $('#log'), h = l.scrollHeight; S.shown = Math.max(0, S.shown - SHOW); renderLog(); l.scrollTop = l.scrollHeight - h; };
+      box.append(lm);
+    }
+    if (S.showRecap) {
+      const c = el('div', 'recapcard'); c.append(el('b', '', 'Anteriormente…'), document.createTextNode(S.cur.recap));
+      const row = el('div', 'tools');
+      if (hasTTS()) { const lb = el('button', '', '🔊 Ouvir'); lb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); speakText(S.cur.recap); }; row.append(lb); }
+      const cb = el('button', '', 'Fechar'); cb.onclick = () => { S.showRecap = false; c.remove(); }; row.append(cb);
+      c.append(row); box.append(c);
+    }
+    for (let i = S.shown; i < S.msgs.length; i++) addMsg(S.msgs[i]);
+    paintTools();
+  }
+  function addMsg(m, o = {}) {
+    if (m.hidden) return null;
+    const d = el('div', 'msg'); d.dataset.i = m.i;
+    if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); }
+    else if (m.type === 'master') { d.className += ' master'; d.append(el('span', 'k', 'Mestre'), document.createTextNode(T.plain(m.text))); if (hasTTS()) d.append(listenBtn(m.text)); }
+    else if (m.type === 'dice') {
+      d.className += ' dicewrap';
+      const sp = el('span', 'dice'), final = m.display || m.text;
+      if (o.animate && !reduced()) {
+        sp.classList.add('rolling'); A.dice('roll');
+        d._anim = new Promise((ok) => {
+          const t0 = Date.now(), sides = (m.dice && m.dice.sides) || 20;
+          const iv = setInterval(() => {
+            if (Date.now() - t0 > 700) { clearInterval(iv); sp.classList.remove('rolling'); sp.textContent = final; const c = D.diceClass(m.dice); if (c) { sp.classList.add(c); A.dice(c); } ok(); }
+            else sp.textContent = '🎲 ' + (1 + Math.floor(Math.random() * sides)) + ' …';
+          }, 60);
+        });
+      } else { sp.textContent = final; const c = D.diceClass(m.dice); if (c) sp.classList.add(c); }
+      d.append(sp);
+    } else {
+      const k = { say: '💬 Falar', act: '⚔ Agir', ask: '❓ Perguntar' }[m.mode] || '';
+      d.className += ' me ' + m.mode; d.append(el('span', 'k', k), document.createTextNode(m.display || m.text));
+    }
+    $('#colx').append(d); return d;
+  }
+  // Texto do narrador com as falas nomeadas, cada uma na cor do personagem
+  function fillNarr(node, text) {
+    node.textContent = '';
+    for (const p of T.parse(text)) {
+      if (p.kind === 'text') { node.append(document.createTextNode(p.text)); continue; }
+      const sp = el('span', 'fala'); sp.style.setProperty('--c', colorFor(p.who || '?'));
+      if (p.who) sp.append(el('span', 'who', p.who), document.createTextNode(' '));
+      sp.append(document.createTextNode(p.text)); node.append(sp);
+    }
+  }
+  // O botão de rolagem só aparece na última mensagem (withButton)
+  function renderNarr(node, text, withButton) {
+    const roll = T.parseRoll(text, ATTRS);
+    fillNarr(node, text);
+    if (roll && withButton) {
+      const { sides, attribute, reason, dc, adv } = roll;
+      const b = el('button', 'rollreq', `🎲 Rolar d${sides}${attribute ? ' · ' + attribute : ''}${dc ? ' · CD ' + dc : ''}${adv ? ' · ' + adv : ''}${reason ? ' — ' + reason : ''}`);
+      b.onclick = () => { if (!S.busy) { b.remove(); turn({ mode: 'roll', sides, attribute, reason, dc, adv }); } };
+      const w = el('div'); w.append(b); node.append(w);
+    }
+    if (hasTTS()) node.append(listenBtn(text));
+  }
+  function scroll(force) { const l = $('#log'); if (l && (force || l.scrollHeight - l.scrollTop - l.clientHeight < 220)) l.scrollTop = l.scrollHeight; }
+
+  // Controle da narrativa: 📌 em toda resposta, ↻ na última, ✎ na última jogada
+  function paintTools() {
+    document.querySelectorAll('#colx .tools[data-t]').forEach((n) => n.remove());
+    if (S.busy) return;
+    const last = S.msgs.length - 1;
+    const keep = TU.undoKeep(S.msgs, S.cur.summarizedUpTo), em = S.msgs[keep];
+    const editable = em && em.type === 'player' && !em.hidden && ['say', 'act', 'ask'].includes(em.mode);
+    document.querySelectorAll('#colx .msg[data-i]').forEach((node) => {
+      const i = +node.dataset.i, m = S.msgs[i]; if (!m) return;
+      const row = el('div', 'tools'); row.dataset.t = '1';
+      if (m.type === 'narrator' || m.type === 'master') {
+        const pb = el('button', '', '📌 Fixar como fato'); let sel = '';
+        pb.onmousedown = (e) => { e.preventDefault(); sel = String(getSelection()).trim(); };
+        pb.onclick = () => { pinFact(m, sel); sel = ''; };
+        row.append(pb);
+        if (i === last && i >= (S.cur.summarizedUpTo || 0)) { const rb = el('button', '', '↻ Outra versão'); rb.onclick = regenerate; row.append(rb); }
+      }
+      if (editable && i === keep) { const eb = el('button', '', '✎ Editar'); eb.onclick = editLast; row.append(eb); }
+      if (row.children.length) node.append(row);
+    });
+  }
+  async function pinFact(m, sel) {
+    const plain = T.plain(m.text).replace(/\s+/g, ' ').trim();
+    const text = (sel || plain.split(/(?<=[.!?…])\s/)[0]).slice(0, 200);
+    if (!text) return;
+    if (S.cur.facts.some((f) => f.text === text)) return toast('Esse fato já está no diário.');
+    if (S.cur.facts.filter((f) => f.pinned).length >= ST.LIMITS.facts - 5) return toast('Muitos fatos fixados. Remova alguns no Diário.');
+    S.cur.facts = [...S.cur.facts, { text, i: m.i, pinned: true }];
+    await save({ facts: S.cur.facts });
+    toast('📌 Fixado no diário'); renderPanel();
+  }
+  async function regenerate() {
+    if (S.busy) return;
+    const last = S.msgs[S.msgs.length - 1];
+    if (!last || !['narrator', 'master'].includes(last.type) || S.msgs.length - 1 < (S.cur.summarizedUpTo || 0)) return;
+    S.msgs.pop(); renderLog();
+    turn({ mode: 'regen', ask: last.type === 'master', restore: last });
+  }
+  async function editLast() {
+    if (S.busy) return;
+    const keep = TU.undoKeep(S.msgs, S.cur.summarizedUpTo), m = S.msgs[keep];
+    if (!m || m.type !== 'player' || m.hidden) return;
+    await P.store.trim(S.cur.id, keep);
+    S.msgs = S.msgs.slice(0, keep); renderLog();
+    setMode(m.mode); const i = $('#inp'); i.value = m.display || ''; autoGrow(); i.focus();
+  }
+
+  function send() {
+    const inp = $('#inp'), text = inp.value.trim();
+    if (S.busy || !P.canPlay) return;
+    if (S.mode !== 'roll' && !text) return;
+    const o = { mode: S.mode, text };
+    const dc = $('#dc'), adv = $('#adv');
+    if (dc && dc.value) o.dc = +dc.value;
+    if (adv && adv.value) o.adv = adv.value;
+    if (S.mode === 'act') o.attribute = $('#attr').value;
+    if (S.mode === 'roll') { o.sides = +$('#sides').value; o.count = +$('#cnt').value; o.modifier = +$('#mod').value || 0; o.attribute = $('#attr').value; o.reason = text; }
+    turn(o, text);
+  }
+
+  /* ---------- Um turno de jogo ---------- */
+  async function turn(o, rawText) {
+    if (S.busy || !P.canPlay) return;
+    const a = S.cur, base = S.msgs.length, added = [], nodes = [], anims = [];
+    setBusy(true); S.showRecap = false;
+    document.querySelectorAll('.rollreq, #colx .tools[data-t], .recapcard').forEach((b) => b.remove());
+    stopVoice();
+    const inp = $('#inp'); if (rawText != null) { inp.value = ''; autoGrow(); }
+    $('#ideas').replaceChildren();
+    const push = (m) => { m.i = S.msgs.length; m.t = Date.now(); S.msgs.push(m); added.push(m); const n = addMsg(m, { animate: true }); if (n) { nodes.push(n); if (n._anim) anims.push(n._anim); } scroll(true); };
+    TU.entriesFor(a, o).forEach(push);
+    if (anims.length) await Promise.all(anims);   // suspense: o dado termina de rolar antes do mestre responder
+
+    const isAsk = o.mode === 'ask' || !!o.ask;
+    const live = el('div', 'msg live ' + (isAsk ? 'master' : 'narr'));
+    live.append(el('span', 'think', 'O mestre pensa…'));
+    $('#colx').append(live); scroll(true);
+    S.ctl = new AbortController();
+    try {
+      const req = PR.buildTurnRequest(a, S.msgs, { voiceTags: !!P.caps.voiceTags });
+      const r = await P.llm.stream(req, {
+        signal: S.ctl.signal, tier: 'default',
+        onText: ({ text }) => {
+          live.replaceChildren();
+          if (isAsk) live.append(el('span', 'k', 'Mestre'));
+          live.append(document.createTextNode(T.liveClean(text)));
+          scroll();
+        },
+      });
+      live.remove();
+      const reply = { type: isAsk ? 'master' : 'narrator', text: r.text.trim(), t: Date.now(), i: S.msgs.length };
+      S.msgs.push(reply); added.push(reply);
+      const n = addMsg(reply); if (n && reply.type === 'narrator') renderNarr(n, reply.text, true);
+      if (r.truncated) $('#colx').append(el('div', 'hint', 'A resposta foi cortada pelo limite de tamanho. Continue agindo ou peça para o mestre seguir.'));
+      scroll(true);
+      if (S.narrate && !S.cine) speakText(reply.text);
+      if (o.mode === 'regen') await P.store.trim(a.id, base);   // a versão antiga só sai depois que a nova chegou
+      if (P.store.addMany) await P.store.addMany(a.id, added); else for (const m of added) await P.store.add(a.id, m);
+      a.updatedAt = Date.now();
+      await P.store.patch(a.id, { updatedAt: a.updatedAt });
+      const snapshot = S.msgs.slice();
+      // outra versão não reaplica o diretor (evitaria contar duas vezes as mudanças de relação)
+      (isAsk || o.mode === 'regen' ? Promise.resolve() : runDirector(a, snapshot)).then(() => maybeSummarize(a, snapshot)).then(refreshList);
+    } catch (e) {
+      live.remove();
+      nodes.forEach((n) => n.remove()); S.msgs.length = base;
+      if (o.restore) { S.msgs.push(o.restore); renderLog(); }
+      if (rawText != null && e.code !== 'cancelled') { inp.value = rawText; autoGrow(); }
+      if (e.code !== 'cancelled') { $('#colx').append(el('div', 'msg err', TU.errorCopy(e.code))); scroll(true); }
+    }
+    S.ctl = null; setBusy(false); paintTools(); if (S.cine) cineShow(0); else { const i2 = $('#inp'); i2 && i2.focus(); }
+  }
+
+  async function undo() {
+    if (S.busy || !S.msgs.length) return;
+    const keep = TU.undoKeep(S.msgs, S.cur.summarizedUpTo);
+    await P.store.trim(S.cur.id, keep);
+    S.msgs = S.msgs.slice(0, keep);
+    S.shown = Math.min(S.shown, S.msgs.length);
+    renderLog();
+    if (!S.msgs.length) turn({ autoStart: true, mode: 'act' });
+  }
+
+  /* ---------- Inspiração ---------- */
+  async function inspire() {
+    if (S.busy || !P.canPlay) return;
+    const box = $('#ideas'), btn = $('#inspBtn'); box.replaceChildren(el('span', 'hint', 'Pensando em ideias…')); btn.disabled = true;
+    try {
+      const ideas = PR.parseIdeas(await P.llm.json(PR.buildInspirationRequest(S.cur, S.msgs), { tier: 'quick' }));
+      box.replaceChildren();
+      if (!ideas.length) box.append(el('span', 'hint', 'Sem ideias agora. Tente de novo.'));
+      for (const t of ideas) {
+        const c = el('button', 'chip idea', t);
+        c.onclick = () => { setMode('act'); const i = $('#inp'); i.value = t; autoGrow(); i.focus(); box.replaceChildren(); };
+        box.append(c);
+      }
+    } catch { box.replaceChildren(el('span', 'hint', 'Não consegui pensar em ideias agora.')); }
+    btn.disabled = S.busy;
+  }
+
+  /* ---------- Painel: Herói, Elenco, Diário ---------- */
+  function renderPanel() {
+    const body = $('#pbody'); if (!body) return;
+    document.querySelectorAll('.ptab').forEach((t) => t.classList.toggle('on', t.dataset.t === S.tab));
+    const n = Object.keys(S.cur.cast).length;
+    document.querySelector('.ptab[data-t=cast]').textContent = n ? `Elenco (${n})` : 'Elenco';
+    document.querySelectorAll('#bnav button').forEach((b) => b.classList.toggle('on', document.body.classList.contains('panel-open') ? b.dataset.n === S.tab : b.dataset.n === 'table'));
+    const keepScroll = body.scrollTop;
+    body.replaceChildren();
+    if (S.tab === 'hero') heroPanel(body); else if (S.tab === 'cast') castPanel(body); else diaryPanel(body);
+    body.scrollTop = keepScroll;
+  }
+  function numInput(v, on, o = {}) {
+    const i = el('input'); i.type = 'number'; i.value = v == null ? '' : v; if (o.min != null) i.min = o.min; if (o.max != null) i.max = o.max;
+    if (o.label) i.setAttribute('aria-label', o.label);
+    i.onchange = () => on(i.value === '' ? null : +i.value); return i;
+  }
+  async function saveState(mut) { S.cur.state = mut(S.cur.state); await save({ state: S.cur.state }); renderPanel(); renderScene(); }
+  function heroPanel(body) {
+    const a = S.cur, st = a.state, c = a.character;
+    body.append(el('h4', '', 'Personagem'));
+    body.append(el('div', '', `${c.name} · ${c.age ? c.age + ' anos' : 'idade não informada'}`));
+    body.append(el('h4', '', 'Vida'));
+    const pct = st.hp != null && st.hpMax ? Math.max(0, Math.min(100, (st.hp / st.hpMax) * 100)) : 0;
+    const bar = el('div', 'hpbar' + (pct <= 30 ? ' low' : '')), fill = el('i'); fill.style.width = pct + '%'; bar.append(fill); body.append(bar);
+    const hp = el('div', 'pair'); hp.append(numInput(st.hp, (v) => saveState((s) => ({ ...s, hp: v == null ? null : Math.max(0, v) })), { min: 0, label: 'Vida atual' }), el('span', '', '/'), numInput(st.hpMax, (v) => saveState((s) => ({ ...s, hpMax: v && v > 0 ? v : null })), { min: 1, label: 'Vida máxima' }));
+    body.append(hp);
+    body.append(el('h4', '', 'Condições'));
+    const cs = el('div', 'chips');
+    st.conditions.forEach((x, i) => { const ch = el('span', 'chip', x), rm = el('button', '', '✕'); rm.setAttribute('aria-label', 'Remover ' + x); rm.onclick = () => saveState((s) => ({ ...s, conditions: s.conditions.filter((_, j) => j !== i) })); ch.append(rm); cs.append(ch); });
+    body.append(cs);
+    const ci = el('input'); ci.type = 'text'; ci.placeholder = 'Adicionar condição…'; ci.onkeydown = (e) => { if (e.key === 'Enter' && ci.value.trim()) saveState((s) => ({ ...s, conditions: [...s.conditions, ci.value.trim().slice(0, 40)].slice(-ST.LIMITS.conditions) })); };
+    body.append(ci);
+    body.append(el('h4', '', 'Moedas'));
+    const co = el('div', 'pair'); co.append(numInput(st.coins, (v) => saveState((s) => ({ ...s, coins: Math.max(0, v || 0) })), { min: 0, label: 'Moedas' })); body.append(co);
+    body.append(el('h4', '', 'Inventário'));
+    st.inventory.forEach((it, i) => {
+      const r = el('div', 'rowitem'); r.append(el('span', '', it.name), numInput(it.qty, (v) => saveState((s) => ({ ...s, inventory: s.inventory.map((x, j) => (j === i ? { ...x, qty: Math.max(1, v || 1) } : x)) })), { min: 1, label: 'Quantidade de ' + it.name }));
+      const rm = el('button', 'x', '✕'); rm.setAttribute('aria-label', 'Remover ' + it.name); rm.onclick = () => saveState((s) => ({ ...s, inventory: s.inventory.filter((_, j) => j !== i) })); r.append(rm); body.append(r);
+    });
+    const ni = el('input'); ni.type = 'text'; ni.placeholder = 'Adicionar item…'; ni.style.marginTop = '8px';
+    ni.onkeydown = (e) => { if (e.key === 'Enter' && ni.value.trim()) saveState((s) => ({ ...s, inventory: [...s.inventory, { name: ni.value.trim().slice(0, 60), qty: 1, note: '' }].slice(-ST.LIMITS.inventory) })); };
+    body.append(ni);
+    body.append(el('h4', '', 'Atributos'));
+    const g = el('div', 'attrs2');
+    for (const k of ATTRS) {
+      const w = el('label'); w.style.margin = '0'; w.append(document.createTextNode(k.slice(0, 4)), numInput(c.attributes[k] ?? 0, async (v) => { S.cur.character = { ...c, attributes: { ...c.attributes, [k]: Math.max(-2, Math.min(5, v || 0)) } }; await save({ character: S.cur.character }); renderPanel(); }, { min: -2, max: 5, label: k })); g.append(w);
+    }
+    body.append(g);
+  }
+  function diaryPanel(body) {
+    const a = S.cur;
+    body.append(el('h4', '', 'Anteriormente'));
+    if (a.recap) {
+      body.append(el('div', '', a.recap));
+      if (hasTTS()) { const lb = el('button', 'listen', '🔊 Ouvir'); lb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); speakText(a.recap); }; body.append(lb); }
+    } else body.append(el('div', 'hint', 'O resumo aparece aqui depois de algumas jogadas.'));
+    body.append(el('h4', '', 'Missões'));
+    if (!a.state.quests.length) body.append(el('div', 'hint', 'Nenhuma missão ainda.'));
+    a.state.quests.forEach((q, i) => {
+      const r = el('div', 'rowitem'), sel = el('select'); sel.setAttribute('aria-label', 'Estado de ' + q.title);
+      for (const k of ['ativa', 'concluída', 'falhou']) { const o = el('option', '', k); o.value = k; sel.append(o); } sel.value = q.status;
+      sel.style.width = 'auto'; sel.onchange = () => saveState((s) => ({ ...s, quests: s.quests.map((x, j) => (j === i ? { ...x, status: sel.value } : x)) }));
+      const t = el('span', '', q.title + (q.note ? ' — ' + q.note : '')), rm = el('button', 'x', '✕'); rm.setAttribute('aria-label', 'Remover ' + q.title);
+      rm.onclick = () => saveState((s) => ({ ...s, quests: s.quests.filter((_, j) => j !== i) })); r.append(t, sel, rm); body.append(r);
+    });
+    const qi = el('input'); qi.type = 'text'; qi.placeholder = 'Adicionar missão…'; qi.style.marginTop = '8px';
+    qi.onkeydown = (e) => { if (e.key === 'Enter' && qi.value.trim()) saveState((s) => ({ ...s, quests: [...s.quests, { title: qi.value.trim().slice(0, 80), status: 'ativa', note: '' }].slice(-ST.LIMITS.quests) })); };
+    body.append(qi);
+    body.append(el('h4', '', 'Fatos'));
+    if (!a.facts.length) body.append(el('div', 'hint', 'Fixe trechos da história com 📌 para o mestre nunca esquecer.'));
+    a.facts.forEach((f, i) => {
+      const r = el('div', 'rowitem'), rm = el('button', 'x', '✕'); rm.setAttribute('aria-label', 'Remover fato');
+      rm.onclick = async () => { S.cur.facts = S.cur.facts.filter((_, j) => j !== i); await save({ facts: S.cur.facts }); renderPanel(); };
+      r.append(el('span', '', (f.pinned ? '📌 ' : '') + f.text), rm); body.append(r);
+    });
+  }
+
+  /* ---------- Elenco ---------- */
+  const castList = () => Object.values(S.cur.cast).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  const GEN = { f: 'feminino', m: 'masculino', n: 'neutro' };
+  function meter(label, v) {
+    const w = el('div', 'meter'); w.title = `${label}: ${v > 0 ? '+' : ''}${v}`;
+    const bar = el('span', 'bar'), fill = el('i'); fill.style.width = Math.abs(v) / 2 + '%'; fill.style.setProperty('--sign', v >= 0 ? 'var(--say)' : 'var(--dice)');
+    if (v < 0) { fill.style.left = 'auto'; fill.style.right = '50%'; } bar.append(fill);
+    w.append(el('small', '', label), bar); return w;
+  }
+  async function saveCast(entry) {
+    S.cur.cast = ST.castUpsert(S.cur.cast, entry, S.msgs.length, true);
+    await save({ cast: S.cur.cast });
+    renderPanel();
+  }
+  function castCard(c) {
+    const card = el('div', 'card' + (c.status === 'morto' ? ' dead' : ''));
+    const top = el('div', 'card-top');
+    const ini = el('span', 'ini', (c.name || '?')[0].toUpperCase()); ini.style.background = colorFor(c.name);
+    const head = el('div'); head.append(el('b', '', c.name), el('small', '', [GEN[c.gender], c.ageBand, c.status].filter(Boolean).join(' · ')));
+    top.append(ini, head);
+    card.append(top);
+    if (c.look) card.append(el('div', 'look', c.look));
+    const ms = el('div', 'meters'); ms.append(meter('Afeto', c.relation?.afeto || 0), meter('Confiança', c.relation?.confianca || 0)); card.append(ms);
+    if (c.speech) card.append(el('div', 'hint', 'Fala: ' + c.speech));
+    if (c.secret) {
+      const row = el('div', 'hint', 'Segredo: ???'), rb = el('button', 'listen', 'Revelar');
+      rb.onclick = () => { const shown = rb.dataset.on; rb.dataset.on = shown ? '' : '1'; row.firstChild.textContent = shown ? 'Segredo: ???' : 'Segredo: ' + c.secret; rb.textContent = shown ? 'Revelar' : 'Esconder'; };
+      row.append(' ', rb); card.append(row);
+    }
+    const acts = el('div', 'card-acts');
+    if (hasTTS()) { const lb = el('button', 'listen', '🔊 Ouvir voz'); lb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); speakText(`<fala de="${c.name}" g="${c.gender}">Olá, eu sou ${c.name}.</fala>`); }; acts.append(lb); }
+    const eb = el('button', 'listen', 'Editar'); acts.append(eb); card.append(acts);
+    eb.onclick = () => {
+      const f = el('div', 'edit');
+      const fld = (label, key, val) => { const l = el('label', '', label), i = el('input'); i.type = 'text'; i.value = val || ''; i.dataset.k = key; l.append(i); f.append(l); return i; };
+      fld('Nome', 'name', c.name); fld('Aparência', 'look', c.look); fld('Jeito de falar', 'speech', c.speech);
+      const gl = el('label', '', 'Gênero'), gs = el('select'); gs.dataset.k = 'gender';
+      for (const k of ['f', 'm', 'n']) { const o = el('option', '', GEN[k]); o.value = k; gs.append(o); } gs.value = c.gender; gl.append(gs); f.append(gl);
+      let vi = null;
+      if (hasTTS() && P.tts.voices.length) {
+        const vl = el('label', '', 'Voz própria'); vi = el('select'); const o0 = el('option', '', 'padrão do gênero'); o0.value = ''; vi.append(o0);
+        for (const v of P.tts.voices) { const o = el('option', '', v.label); o.value = v.id; vi.append(o); } vi.value = c.voice?.[voiceKind()] || ''; vl.append(vi); f.append(vl);
+      } else if (hasTTS() && P.tts.kind === 'eleven') {
+        const vl = el('label', '', 'ID da voz na ElevenLabs (vazio = padrão)'); vi = el('input'); vi.type = 'text'; vi.value = c.voice?.eleven || ''; vl.append(vi); f.append(vl);
+      }
+      const sv = el('button', 'btn', 'Salvar'); f.append(sv); card.append(f); eb.hidden = true;
+      sv.onclick = () => {
+        const entry = { id: c.id };
+        f.querySelectorAll('[data-k]').forEach((i) => { entry[i.dataset.k] = i.value; });
+        if (vi) entry.voice = P.tts.voices.length ? { [voiceKind()]: vi.value || undefined } : { eleven: vi.value.trim().replace(/[^A-Za-z0-9]/g, '') || undefined };
+        saveCast(entry);
+      };
+    };
+    return card;
+  }
+  const DEFAULT_VOICES = { narrator: 'buttery', female: 'glassy', male: 'rounded' };
+  const voiceKind = () => (P.tts && P.tts.kind === 'browser' ? 'browser' : P.tts && P.tts.kind === 'eleven' ? 'eleven' : 'claude');
+  const vpref = (r) => (voiceKind() === 'browser' ? 'bv' : 'v') + r;   // chaves das vozes padrão, por mecanismo
+  const voiceDefaults = () => (P.tts && P.tts.defaults) || DEFAULT_VOICES;
+  const voiceMap = () => { const d = voiceDefaults(); return { narrator: pref(vpref('N'), d.narrator), female: pref(vpref('F'), d.female), male: pref(vpref('N'), d.narrator) }; };   // homens usam a voz do mestre
+  function castPanel(box) {
+    const auto = el('div', 'checkline'), cb = el('input'); cb.type = 'checkbox'; cb.checked = S.cur.prefs.autoSheet !== false;
+    cb.onchange = async () => { S.cur.prefs = { ...S.cur.prefs, autoSheet: cb.checked }; await save({ prefs: S.cur.prefs }); };
+    auto.append(cb, document.createTextNode(' Atualizar ficha e elenco automaticamente')); box.append(auto);
+    if (P.engines && P.engines.length > 1) {
+      const eb = el('div', 'opts'), es = el('select'); es.setAttribute('aria-label', 'Voz da narração'); eb.append(el('span', '', 'Voz da narração:'));
+      for (const e of P.engines) { const o = el('option', '', e.label); o.value = e.id; es.append(o); }
+      es.value = P.engines.find((e) => e.tts === P.tts)?.id || P.engines[0].id;
+      es.onchange = () => { stopVoice(); P.useEngine(es.value); setPref('engine', es.value); const rs = $('#rateSel'); if (rs) rs.hidden = !(P.tts && P.tts.rate); renderPanel(); };
+      eb.append(es); box.append(eb);
+    }
+    if (hasTTS() && P.tts.voices.length) {
+      const vb = el('div', 'opts'); vb.append(el('span', '', 'Vozes padrão:'));
+      for (const [key, label] of [['narrator', 'Voz do mestre']]) {
+        const sel = el('select'); sel.setAttribute('aria-label', label);
+        for (const v of P.tts.voices) { const o = el('option', '', `${label}: ${v.label}`); o.value = v.id; sel.append(o); }
+        const pk = vpref({ narrator: 'N', female: 'F', male: 'M' }[key]); sel.value = pref(pk, voiceDefaults()[key]);
+        sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
+      }
+      box.append(vb);
+    }
+    const list = castList();
+    if (!list.length) box.append(el('div', 'hint', 'Os personagens aparecem aqui conforme entram na história.'));
+    const grid = el('div', 'cards'); for (const c of list) grid.append(castCard(c)); box.append(grid);
+  }
+
+  /* ---------- Preferências do narrador (criação e configurações) ---------- */
+  const TONE = [['humor', 'Humor'], ['horror', 'Horror'], ['romance', 'Romance'], ['violencia', 'Violência']];
+  // Monta os campos em `box` e devolve read(), que lê o que o jogador escolheu.
+  function buildPrefs(box, prefs) {
+    box.replaceChildren();
+    const pl = el('label', '', 'Persona do narrador'), ps = el('select');
+    const o0 = el('option', '', 'Padrão'); o0.value = ''; ps.append(o0);
+    for (const [id, p] of Object.entries(PR.PERSONAS)) { const o = el('option', '', p.label); o.value = id; ps.append(o); }
+    const oc = el('option', '', 'Escrever a minha…'); oc.value = '__custom'; ps.append(oc);
+    const pt = el('input'); pt.type = 'text'; pt.placeholder = 'Ex.: um velho marinheiro rouco e supersticioso'; pt.hidden = true;
+    const isPreset = !prefs.persona || PR.PERSONAS[prefs.persona];
+    ps.value = isPreset ? (prefs.persona || '') : '__custom'; pt.value = isPreset ? '' : prefs.persona; pt.hidden = isPreset;
+    ps.onchange = () => { pt.hidden = ps.value !== '__custom'; };
+    pl.append(ps); box.append(pl, pt);
+    const ll = el('label', '', 'Tamanho das respostas'), ls = el('select');
+    for (const [v, t] of [['curta', 'Curta'], ['media', 'Média'], ['longa', 'Longa']]) { const o = el('option', '', t); o.value = v; ls.append(o); }
+    ls.value = prefs.length || 'media'; ll.append(ls); box.append(ll);
+    const tw = el('div', 'tones'), tsels = {};
+    for (const [k, label] of TONE) {
+      const l = el('label', '', label), s = el('select');
+      ['0 · nenhum', '1 · leve', '2 · forte', '3 · intenso'].forEach((t, i) => { const o = el('option', '', t); o.value = i; s.append(o); });
+      s.value = prefs.tone && prefs.tone[k] != null ? prefs.tone[k] : 1; tsels[k] = s; l.append(s); tw.append(l);
+    }
+    box.append(el('label', '', 'Tom (de 0 a 3)'), tw);
+    const li = el('input'); li.type = 'text'; li.value = (prefs.lines || []).join(', '); li.placeholder = 'Ex.: tortura, vício';
+    const vi = el('input'); vi.type = 'text'; vi.value = (prefs.veils || []).join(', '); vi.placeholder = 'Ex.: cenas íntimas';
+    const l1 = el('label', '', 'Linhas: temas que nunca aparecem (separe por vírgula)'); l1.append(li);
+    const l2 = el('label', '', 'Véus: temas que acontecem fora de cena (separe por vírgula)'); l2.append(vi);
+    box.append(l1, l2);
+    const split = (s) => s.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
+    return () => ({
+      persona: ps.value === '__custom' ? pt.value.trim().slice(0, 160) : ps.value, length: ls.value,
+      tone: Object.fromEntries(TONE.map(([k]) => [k, +tsels[k].value])), lines: split(li.value), veils: split(vi.value),
+    });
+  }
+
+  /* ---------- Nova aventura ---------- */
+  let readNewPrefs = null, aiInit = null;
+  function lockAdult(ageInput, check, note) {
+    const age = +ageInput.value, minor = age > 0 && age < 18;
+    if (minor) check.checked = false;
+    check.disabled = minor; note.hidden = !minor;
+  }
+  function openNew() {
+    aiInit = null; $('#aiNote').textContent = '';
+    readNewPrefs = buildPrefs($('#f-prefs'), { tone: {}, lines: [], veils: [] });
+    $('#f-mature').disabled = false; $('#f-mature-note').hidden = true;
+    $('#dlg').showModal(); $('#side').classList.remove('open');
+  }
+  $('#attrs').innerHTML = ATTRS.map((a) => `<label>${a}<input type="number" name="attr_${a}" value="0" min="-2" max="5"></label>`).join('');
+  $('#newBtn').onclick = openNew;
+  $('#cancel').onclick = () => $('#dlg').close();
+  $('#f-age').oninput = () => lockAdult($('#f-age'), $('#f-mature'), $('#f-mature-note'));
+  $('#aiBtn').onclick = async () => {
+    const f = new FormData($('#form')), note = $('#aiNote');
+    if (!P.canPlay) { note.textContent = 'Narrador indisponível agora.'; return; }
+    if (!f.get('charName')) { note.textContent = 'Escreva o nome do personagem primeiro.'; return; }
+    note.textContent = 'Pensando…'; $('#aiBtn').disabled = true;
+    try {
+      const r = PR.parseComplete(await P.llm.json(PR.buildCompleteRequest({ title: f.get('title'), genre: f.get('genre'), premise: f.get('premise'), charName: f.get('charName'), charAge: f.get('charAge'), charDesc: f.get('charDesc') }), { tier: 'quick' }));
+      if (!r) throw new Error('vazio');
+      $('#f-cdesc').value = r.description; aiInit = { hp: r.hp, inventory: r.inventory };
+      note.textContent = `Pronto. Vida inicial ${r.hp} e ${r.inventory.length} itens sugeridos.`;
+    } catch { note.textContent = 'Não consegui completar agora. Tente de novo.'; }
+    $('#aiBtn').disabled = false;
+  };
+  $('#form').addEventListener('submit', async (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    const f = new FormData($('#form'));
+    const age = Math.round(+f.get('charAge'));
+    const prefs = { ...ST.withDefaults({}).prefs, ...readNewPrefs() };
+    const a = ST.newAdventure({
+      title: f.get('title'), genre: f.get('genre'), premise: f.get('premise'), narratorStyle: f.get('narratorStyle'),
+      mature: f.get('mature') === 'on', charName: f.get('charName'), charDesc: f.get('charDesc'), charAge: age,
+      attrs: Object.fromEntries(ATTRS.map((k) => [k, f.get('attr_' + k)])), prefs, init: aiInit,
+    }, crypto.randomUUID());
+    await P.store.create(a);
+    $('#form').reset(); aiInit = null;
+    await refreshList(); await openAdv(a.id);
+  });
+
+  /* ---------- Configurações da aventura ---------- */
+  let readSettings = null;
+  function openSettings(focusAge) {
+    const a = S.cur, box = $('#set-body'); box.replaceChildren(); $('#set-err').textContent = '';
+    const sl = el('label', '', 'Estilo do narrador'), si = el('input'); si.type = 'text'; si.value = a.narratorStyle || ''; sl.append(si); box.append(sl);
+    const prefsBox = el('div'); box.append(prefsBox);
+    const read = buildPrefs(prefsBox, a.prefs);
+    const al = el('label', '', a.character.age ? 'Idade do personagem' : 'Idade do personagem (obrigatória)'), ai = el('input'); ai.type = 'number'; ai.min = 8; ai.max = 120;
+    if (a.character.age) { ai.value = a.character.age; ai.disabled = true; } else { const inf = ST.inferAge(a); ai.value = inf || ''; ai.placeholder = 'Idade'; }
+    al.append(ai); box.append(al);
+    if (a.character.age) box.append(el('div', 'hint', 'A idade registrada não pode ser alterada.'));
+    else box.append(el('div', 'hint', 'Use a idade já estabelecida na história. Não é possível mudar a idade de um menor para liberar conteúdo adulto.'));
+    const mc = el('div', 'check'), mi = el('input'); mi.type = 'checkbox'; mi.id = 's-mature'; mi.checked = !!a.mature;
+    const ml = el('label', '', 'Permitir conteúdo adulto (NSFW)'); ml.setAttribute('for', 's-mature'); mc.append(mi, ml); box.append(mc);
+    const mn = el('div', 'hint', 'Personagens menores de 18 anos não têm conteúdo adulto. Esta opção fica desligada e travada.');
+    box.append(mn);
+    // a idade já estabelecida na história manda sobre a digitada
+    const sync = () => { const ag = a.character.age || ST.inferAge(a) || +ai.value; const minor = ag && ag < 18; if (minor) mi.checked = false; mi.disabled = !!minor; mn.hidden = !minor; };
+    ai.oninput = sync; sync();
+    readSettings = () => {
+      let age = a.character.age;
+      if (!age && ai.value) { const c = ST.checkAge(a, ai.value); if (!c.ok) return { error: c.error }; age = c.age; }
+      const p = read();
+      return { patch: { narratorStyle: si.value.trim(), prefs: { ...a.prefs, ...p }, character: age ? { ...a.character, age } : a.character, mature: mi.checked && !(age && age < 18) } };
+    };
+    $('#set').showModal(); if (focusAge) ai.focus();
+  }
+  $('#set-cancel').onclick = () => $('#set').close();
+  $('#set-save').onclick = async () => {
+    const r = readSettings(); if (r.error) { $('#set-err').textContent = r.error; return; }
+    Object.assign(S.cur, r.patch); await save(r.patch);
+    $('#set').close(); paintAdultTag(); paintAgeBar(); renderPanel(); refreshList(); toast('Configurações salvas');
+  };
+
+  /* ---------- Voz: narração e ditado ---------- */
+  async function speakText(text) {
+    if (!hasTTS()) return;
+    const cast = S.cur ? S.cur.cast : {};
+    // o narrador interpreta todas as falas com uma voz só
+    const segs = SP.segments(text, { single: true, maxChars: P.tts.maxChars, merge: P.tts.merge });
+    if (!segs.length) return;
+    try { const r = await P.tts.speak(segs, { voices: voiceMap(), rate: pref('rate', 1) }); if (r && r.fallback) vnote('A ElevenLabs não respondeu agora. Usei a voz do navegador.'); }
+    catch (e) {
+      if (e && e.code === 'not_granted') { P.tts = null; const v = $('#voiceBox'); if (v) v.hidden = true; }
+      else if (e && e.code === 'busy') vnote('Pare o ditado para ouvir a narração.');
+      else if (e && e.message) vnote(e.message);
+    }
+  }
+  function stopVoice() { if (hasTTS()) P.tts.stop(); }
+  function listenBtn(text) {
+    const b = el('button', 'listen', '🔊 Ouvir'); b.onclick = () => { if (P.tts.unlock) P.tts.unlock(); speakText(text); };
+    const w = el('div'); w.append(b); return w;
+  }
+  const vnote = (t) => { const n = $('#vnote'); if (n) n.textContent = t || ''; };
+
+  let dictBase = '', dictOn = false;
+  function paintMic() {
+    const m = $('#mic'); if (!m) return;
+    m.classList.toggle('rec', dictOn); m.textContent = dictOn ? '■' : '🎤';
+    m.title = dictOn ? 'Parar de ouvrir' : 'Ditar por voz'; m.setAttribute('aria-label', m.title);
+  }
+  function toggleMic() {
+    if (!P.stt) return;
+    if (P.tts && P.tts.unlock) P.tts.unlock();
+    if (dictOn) {
+      P.stt.stop().then(() => { if (pref('autoSend', false) && $('#inp').value.trim() && !S.busy) send(); }).catch(() => {});
+      return;
+    }
+    if (S.busy) return;
+    stopVoice();
+    dictBase = $('#inp').value; vnote('');
+    P.stt.start().catch((e) => {
+      dictOn = false; paintMic();
+      const c = e && e.code;
+      if (c === 'not_granted') vnote('Microfone não autorizado. Libere nas permissões.');
+      else if (c === 'unavailable') vnote('Ditado indisponível neste navegador ou conta.');
+      else if (c === 'rate_limited') vnote('Muitos ditados seguidos. Espere um instante.');
+      else if (c === 'upstream_error') vnote('Não consegui ouvir. Tente de novo.');
+    });
+  }
+  function setupVoice() {
+    if (hasTTS()) {
+      $('#voiceBox').hidden = false;
+      const nb = $('#narrBtn'), rs = $('#rateSel');
+      rs.hidden = !P.tts.rate;
+      rs.value = String(pref('rate', 1));
+      const paint = () => { nb.textContent = S.narrate ? '🔊 Narração ligada' : '🔇 Narração desligada'; };
+      paint();
+      nb.onclick = () => { if (P.tts.unlock) P.tts.unlock(); S.narrate = !S.narrate; setPref('narrate', S.narrate); if (!S.narrate) stopVoice(); paint(); };
+      rs.onchange = () => { setPref('rate', +rs.value); if (P.tts.setRate) P.tts.setRate(+rs.value); };
+    }
+    if (P.stt) {
+      $('#mic').hidden = false; $('#autoLine').hidden = false;
+      $('#autoSend').checked = pref('autoSend', false);
+      $('#autoSend').onchange = (e) => setPref('autoSend', e.target.checked);
+      $('#mic').onclick = toggleMic; paintMic();
+    }
+    if (!hasTTS() && !P.stt) vnote(P.voiceNote());
+    else if (!P.stt) vnote('Ditado indisponível neste navegador. A narração está disponível.');
+    else if (!hasTTS()) vnote('Narração indisponível neste navegador. O ditado está disponível.');
+  }
+  function initVoice() {
+    S.narrate = pref('narrate', true);
+    if (hasTTS() && P.tts.setRate) P.tts.setRate(pref('rate', 1));
+    for (const e of P.engines || []) if (e.tts.onState) e.tts.onState(({ state }) => A.duck(state === 'speaking' || state === 'starting'));
+    if (!P.stt) return;
+    P.stt.onPartial(({ text }) => {
+      const i = $('#inp'); if (!i || !dictOn) return;
+      i.value = dictBase + (text ? (dictBase && !/\s$/.test(dictBase) ? ' ' : '') + text : ''); autoGrow();
+    });
+    P.stt.onFinal(({ text }) => {
+      const i = $('#inp'); if (!i) return;
+      dictBase = (dictBase + text).replace(/^\s+/, ''); i.value = dictBase; autoGrow();
+    });
+    P.stt.onState(({ state, reason }) => {
+      dictOn = state !== 'idle'; paintMic();
+      if (state === 'idle' && reason === 'not_granted') vnote('Microfone não autorizado. Libere nas permissões.');
+      if (state === 'idle' && reason === 'upstream_error') vnote('O microfone falhou. Tente de novo.');
+    });
+  }
+
+  /* ---------- Som ambiente e efeitos ---------- */
+  function setupSound() {
+    const box = $('#soundBox'); if (!A.supported) return;
+    box.hidden = false;
+    const btn = $('#soundBtn'), vol = $('#vol');
+    vol.value = Math.round(pref('vol', 0.5) * 100); A.setVolume(vol.value / 100);
+    const paint = () => { const on = A.isOn(); btn.textContent = on ? '🎧 Som ligado' : '🎧 Som'; btn.setAttribute('aria-pressed', String(on)); vol.hidden = !on; };
+    btn.onclick = () => { A.enable(!A.isOn()); paint(); if (A.isOn()) renderScene(); };   // o primeiro clique é o que libera o áudio
+    vol.oninput = () => { A.setVolume(vol.value / 100); setPref('vol', vol.value / 100); };
+    paint();
+  }
+
+  /* ---------- Modo cinema: tela cheia, um parágrafo por vez ---------- */
+  const cine = { paras: [], raw: [], idx: 0, entered: false };
+  function lastReply() { const m = S.msgs[S.msgs.length - 1]; return m && (m.type === 'narrator' || m.type === 'master') ? m : null; }
+  function openCine() {
+    if (S.cine || !S.cur) return;
+    S.cine = true; document.body.classList.add('cinema');
+    if (P.tts && P.tts.unlock) P.tts.unlock();
+    S.narrate = true; setPref('narrate', true);
+    const nb = $('#narrBtn'); if (nb) nb.textContent = '🔊 Narração ligada';
+    try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.then) r.then(() => { cine.entered = true; }).catch(() => {}); } catch (e) { /* tela cheia recusada: segue em janela */ }
+    let box = $('#cine'); if (box) box.remove();
+    box = el('div', 'cine'); box.id = 'cine'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Modo cinema');
+    const exit = el('button', 'btn ghost cine-exit', '✕ Sair'); exit.id = 'cineExit'; exit.onclick = closeCine;
+    const dice = el('div', 'cine-dice'); dice.id = 'cineDice';
+    const txt = el('div', 'cine-text'); txt.id = 'cineText'; txt.setAttribute('aria-live', 'polite');
+    const act = el('div', 'cine-act'); act.id = 'cineAct';
+    const hint = el('div', 'cine-hint'); hint.id = 'cineHint';
+    box.append(exit, dice, txt, act, hint);
+    box.onclick = (e) => { if (!e.target.closest('button,textarea,input,select')) cineNext(); };
+    document.body.append(box);
+    cineShow(0);
+  }
+  function closeCine() {
+    if (!S.cine) return;
+    S.cine = false; document.body.classList.remove('cinema'); stopVoice();
+    const b = $('#cine'); if (b) b.remove();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    scroll(true);
+  }
+  function cineShow(i) {
+    const box = $('#cine'); if (!box) return;
+    const txt = $('#cineText'), act = $('#cineAct'), hint = $('#cineHint'), dice = $('#cineDice');
+    act.replaceChildren(); dice.textContent = '';
+    if (S.busy) { txt.textContent = 'O mestre pensa…'; hint.textContent = ''; return; }
+    const m = lastReply();
+    if (!m) { cine.paras = []; cine.raw = []; txt.textContent = 'Sua vez.'; cineAskRow(act); hint.textContent = ''; return; }
+    cine.raw = T.stripRoll(m.text).split(/\n+/).map((x) => x.trim()).filter(Boolean);   // com as tags de fala, para a voz certa
+    cine.paras = cine.raw.map((x) => T.plain(x));
+    cine.idx = Math.max(0, Math.min(i, cine.paras.length - 1));
+    const lastDice = [...S.msgs].reverse().find((x) => x.type === 'dice' || x.type === 'player');
+    if (lastDice && lastDice.type === 'dice' && cine.idx === 0) dice.textContent = lastDice.display || lastDice.text;
+    txt.textContent = cine.paras[cine.idx] || '';
+    const isLast = cine.idx >= cine.paras.length - 1;
+    if (S.narrate && cine.raw[cine.idx]) speakText(cine.raw[cine.idx]);
+    hint.textContent = isLast ? '' : 'Toque, clique ou aperte Espaço para continuar';
+    if (isLast) {
+      const roll = m.type === 'narrator' ? T.parseRoll(m.text, ATTRS) : null;
+      if (roll) { const rb = el('button', 'rollreq', `🎲 Rolar d${roll.sides}${roll.attribute ? ' · ' + roll.attribute : ''}${roll.dc ? ' · CD ' + roll.dc : ''}${roll.reason ? ' — ' + roll.reason : ''}`); rb.onclick = () => { if (!S.busy) { cineShow(0); turn({ mode: 'roll', ...roll }); cineShow(0); } }; act.append(rb); }
+      cineAskRow(act);
+    }
+  }
+  function cineAskRow(act) {
+    const row = el('div', 'cine-row'), inp = el('textarea'); inp.id = 'cineInp'; inp.rows = 1; inp.placeholder = S.mode === 'say' ? 'O que seu personagem diz?' : 'O que seu personagem faz?'; inp.setAttribute('aria-label', 'Sua jogada');
+    const go = el('button', 'btn', 'Enviar'); go.id = 'cineSend';
+    const submit = () => { const t = inp.value.trim(); if (!t || S.busy) return; if (S.mode === 'roll' || S.mode === 'ask') setMode('act'); $('#inp').value = t; cineShow(0); send(); cineShow(0); };
+    go.onclick = submit; inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } e.stopPropagation(); };
+    row.append(inp, go); act.append(row);
+  }
+  function cineNext() { if (!S.cine || S.busy) return; if (cine.idx < cine.paras.length - 1) cineShow(cine.idx + 1); }
+  document.addEventListener('keydown', (e) => {
+    if (!S.cine) return;
+    if (e.key === 'Escape') { closeCine(); return; }
+    if ((e.key === ' ' || e.key === 'ArrowRight') && !e.target.closest('textarea,input,select')) { e.preventDefault(); cineNext(); }
+  });
+  document.addEventListener('fullscreenchange', () => { if (cine.entered && !document.fullscreenElement && S.cine) { cine.entered = false; closeCine(); } });
+
+  /* ---------- Backup ---------- */
+  const note = (t) => { $('#bk-note').textContent = t; };
+  async function exportAll() {
+    note('Preparando backup…');
+    try {
+      const items = [];
+      for (const adv of await P.store.list()) items.push({ adv, messages: await P.store.messages(adv.id) });
+      if (!items.length) { note('Não há aventuras para exportar.'); return; }
+      const data = BK.serialize(BK.toDocument(items));
+      if (!P.files) { $('#bk-text').value = data; $('#bk').showModal(); note(''); return; }
+      await P.files.save(BK.filename(), data);
+      note(`Backup salvo (${items.length} aventura${items.length > 1 ? 's' : ''}).`);
+    } catch (e) { note(e && e.code === 'declined' ? 'Backup cancelado.' : 'Não consegui gerar o backup. Tente de novo.'); }
+  }
+  async function importFile(file) {
+    try {
+      const items = BK.parse(await file.text());
+      for (const { adv, messages } of items) {
+        note(`Importando ${adv.title}…`);
+        await P.store.create(adv);
+        if (P.store.addMany) await P.store.addMany(adv.id, messages); else for (const m of messages) await P.store.add(adv.id, m);
+      }
+      note(`${items.length} aventura${items.length === 1 ? '' : 's'} importada${items.length === 1 ? '' : 's'}.`);
+      await refreshList();
+    } catch (e) { note('Esse arquivo não é um backup válido do Mestre IA.'); }
+  }
+  $('#expBtn').onclick = exportAll;
+  $('#impBtn').onclick = () => $('#impFile').click();
+  $('#impFile').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  $('#bk-close').onclick = () => $('#bk').close();
+  $('#bk-copy').onclick = async () => {
+    const t = $('#bk-text'); t.select();
+    try { await navigator.clipboard.writeText(t.value); $('#bk-copy').textContent = 'Copiado'; } catch { $('#bk-copy').textContent = 'Selecionado: copie manualmente'; }
+  };
+  $('#main').addEventListener('click', (e) => { if (!e.target.closest('.menu')) $('#side').classList.remove('open'); });
+
+  /* ---------- Início ---------- */
+  (async function init() {
+    S.info = { emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' };
+    showEmpty();
+    try { S.info = await P.init(); } catch (e) { S.info = { status: '⚠ Não consegui conectar ao servidor.', warn: true, emptyHint: '' }; }
+    if (P.useEngine) P.useEngine(pref('engine', null));
+    initVoice();
+    const st = $('#status'); st.textContent = S.info.status; st.className = 'status' + (S.info.warn ? ' warn' : '');
+    await refreshList();
+    if (S.adventures.length && matchMedia('(max-width:760px)').matches) $('#side').classList.add('open');
+  })();
+})();
+
+</script>
+</body>
+</html>
