@@ -59,7 +59,7 @@ O banco do artefato tem hoje 2 aventuras: **Glendor** (367 mensagens, Adam com 1
 - **Compatibilidade de dados**: campos novos são sempre opcionais, com valores padrão na leitura.
   Uma aventura antiga precisa abrir e continuar funcionando sem migração manual.
 - **Backups nunca são commitados nem enviados para fora.** `backup/` e `data/` estão no `.gitignore`.
-- **Git só local**: commits ao fim de cada fase, sem push (não há repositório remoto deste projeto).
+- **Git**: commits ao fim de cada fase. O repositório remoto é https://github.com/viniciusliniker1-spec/Mestre-ai (push só quando o usuário pedir). Nunca commitar `.env`, `backup/`, `data/` nem `entrega/`.
 
 ## Limites da plataforma do artefato (já descobertos)
 
