@@ -39,16 +39,57 @@
     return a;
   }
 
-  // form = { title, genre, premise, narratorStyle, mature, charName, charDesc, charAge, attrs: { Força: 0, ... } }
+  /* ---------- Idade e conteúdo adulto ---------- */
+  // Idade citada na descrição ("Jovem de 17 anos"), para aventuras antigas sem o campo idade.
+  function inferAge(adv) {
+    const m = String((adv.character && adv.character.description) || '').match(/\b(\d{1,2})\s*anos\b/i);
+    return m ? +m[1] : null;
+  }
+  const effectiveAge = (adv) => { const c = adv.character || {}; return c.age ? +c.age : inferAge(adv); };
+  // Conteúdo adulto só vale para adulto: idade desconhecida não libera nada a mais que o jogador já tinha
+  // marcado, mas qualquer idade abaixo de 18 (informada ou descrita) desliga o modo adulto.
+  const isAdultContent = (adv) => !!adv.mature && !(effectiveAge(adv) != null && effectiveAge(adv) < 18);
+  // Valida a idade digitada: 8..120 e sem contradizer a idade já descrita (nunca "envelhecer" um menor).
+  function checkAge(adv, age) {
+    const n = Math.round(+age);
+    if (!(n >= 8 && n <= 120)) return { ok: false, error: 'Informe uma idade entre 8 e 120 anos.' };
+    const known = inferAge(adv);
+    if (known != null && known !== n) {
+      return { ok: false, error: known < 18 && n >= 18
+        ? `A história já estabelece o personagem com ${known} anos. Não é possível mudar a idade de um menor para liberar conteúdo adulto.`
+        : `A descrição do personagem diz ${known} anos. Use essa idade ou corrija a descrição.` };
+    }
+    return { ok: true, age: n };
+  }
+
+  // Tom visual da cena a partir do texto livre de hora e clima.
+  function sceneTone(state = {}) {
+    const t = norm(state.time), w = norm(state.weather);
+    const time = /madrugada|alvorada|amanhecer|aurora/.test(t) ? 'madrugada' : /noite|anoitecer|meia-noite|lua/.test(t) ? 'noite'
+      : /tarde|entardecer|crepusculo|poente/.test(t) ? 'tarde' : /manha|dia|meio-dia|sol/.test(t) ? 'dia' : '';
+    const weather = /tempest|trovao|raio/.test(w) ? 'tempestade' : /chuv|garoa|temporal/.test(w) ? 'chuva' : /neblin|nevoa|bruma/.test(w) ? 'neblina'
+      : /neve|nevasca|gelo/.test(w) ? 'neve' : /vento|ventan/.test(w) ? 'vento' : '';
+    return { time, weather };
+  }
+
+  // form = { title, genre, premise, narratorStyle, mature, charName, charDesc, charAge, attrs, prefs, init: { hp, inventory } }
+  // Menor de 18 nunca nasce com conteúdo adulto.
   function newAdventure(form, id, now = Date.now()) {
     const attributes = Object.fromEntries(D.ATTRS.map((k) => [k, Math.max(-2, Math.min(5, +(form.attrs || {})[k] || 0))]));
     const character = { name: form.charName.trim(), description: (form.charDesc || '').trim(), attributes };
-    if (form.charAge) character.age = Math.round(+form.charAge);
-    return {
+    const age = form.charAge ? Math.round(+form.charAge) : 0;
+    if (age) character.age = age;
+    const adv = {
       id, title: form.title.trim(), genre: (form.genre || '').trim(), premise: form.premise.trim(),
-      narratorStyle: (form.narratorStyle || '').trim(), mature: !!form.mature, character,
+      narratorStyle: (form.narratorStyle || '').trim(), mature: !!form.mature && !(age && age < 18), character,
       summary: '', summarizedUpTo: 0, createdAt: now, updatedAt: now,
     };
+    if (form.prefs) adv.prefs = form.prefs;
+    if (form.init) {
+      const hp = Math.round(+form.init.hp) || 0;
+      adv.state = { ...defaultState(), hp: hp || null, hpMax: hp || null, inventory: (form.init.inventory || []).slice(0, LIMITS.inventory).map((i) => ({ name: str(i.name, 60), qty: Math.max(1, Math.round(+i.qty || 1)), note: '' })).filter((i) => i.name) };
+    }
+    return adv;
   }
 
   /* ---------- Elenco ---------- */
@@ -152,6 +193,6 @@
     return { cast, state: s, facts, castArchive };
   }
 
-  MI.state = { LIMITS, AMBIENCES, withDefaults, newAdventure, castKey, castUpsert, relevantCast, findInCast, applyDirector };
+  MI.state = { LIMITS, AMBIENCES, withDefaults, newAdventure, inferAge, effectiveAge, isAdultContent, checkAge, sceneTone, castKey, castUpsert, relevantCast, findInCast, applyDirector };
   if (typeof module !== 'undefined') module.exports = MI.state;
 })(typeof window !== 'undefined' ? window : globalThis);

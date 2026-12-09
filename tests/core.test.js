@@ -269,6 +269,73 @@ test('estado: aventura antiga ganha os campos novos sem migração', () => {
   assert.equal(St.newAdventure({ title: 't', premise: 'p', charName: 'N' }, 'i').character.age, undefined);
 });
 
+test('dados: vantagem, desvantagem e CD', () => {
+  const adv1 = D.rollDice(20, 1, 3, fixed(7, 16), { adv: 'vantagem' });
+  assert.deepEqual([adv1.rolls, adv1.all, adv1.total, adv1.adv], [[16], [7, 16], 19, 'vantagem']);
+  assert.equal(D.rollDice(20, 1, 0, fixed(7, 16), { adv: 'desvantagem' }).rolls[0], 7);
+  assert.equal(D.rollDice(6, 2, 0, fixed(3, 4), { adv: 'vantagem' }).adv, undefined);   // só d20 simples
+  const dc = (roll, mod, cd) => D.rollDice(20, 1, mod, fixed(roll), { dc: cd });
+  assert.equal(dc(12, 5, 17).tier, 'sucesso');            // 17 vs CD 17
+  assert.equal(dc(12, 3, 17).tier, 'sucesso parcial');    // 15, até 5 abaixo
+  assert.equal(dc(5, 3, 17).tier, 'falha');
+  assert.equal(dc(20, 0, 30).tier, 'crítico');
+  assert.equal(dc(1, 9, 5).tier, 'falha crítica');
+  assert.equal(dc(10, 0, 0).tier, 'sucesso parcial');     // sem CD vale a tabela padrão
+  const t = D.diceText(D.rollDice(20, 1, 2, fixed(15), { dc: 15 }), 'Força');
+  assert.equal(t, '🎲 1d20+2 (Força): [15] + 2 = 17 vs CD 15 — SUCESSO');
+  assert.equal(D.diceText(D.rollDice(20, 1, 0, fixed(4, 18), { adv: 'vantagem' }), 'x'), '🎲 1d20 com vantagem (x): [4, 18 → 18] = 18 — SUCESSO');
+  assert.deepEqual([D.diceClass({ tier: 'crítico' }), D.diceClass({ tier: 'falha crítica' }), D.diceClass({ tier: 'falha' }), D.diceClass(null)], ['crit', 'fumble', '', '']);
+  const act = U.entriesFor(adv(), { mode: 'act', text: 'x', attribute: 'Destreza', dc: 15, adv: 'vantagem' }, fixed(3, 9));
+  assert.equal(act[1].dice.dc, 15); assert.equal(act[1].dice.adv, 'vantagem');
+});
+
+test('tags: pedido de rolagem com CD e vantagem', () => {
+  assert.deepEqual(T.parseRoll('[[ROLAR d20 Destreza CD 15 | escalar]]', D.ATTRS), { sides: 20, attribute: 'Destreza', reason: 'escalar', dc: 15 });
+  assert.deepEqual(T.parseRoll('[[ROLAR d20 Força cd 12 desvantagem | empurrar]]', D.ATTRS), { sides: 20, attribute: 'Força', reason: 'empurrar', dc: 12, adv: 'desvantagem' });
+  assert.equal(T.parseRoll('[[ROLAR d20 Sabedoria vantagem | ouvir]]', D.ATTRS).adv, 'vantagem');
+});
+
+test('idade: menor nunca tem conteúdo adulto e ninguém "envelhece" um menor', () => {
+  const kid = adv({ character: { name: 'Kai', description: 'Garoto de 16 anos', attributes: {} } });
+  assert.equal(St.inferAge(kid), 16);
+  assert.equal(St.isAdultContent(kid), false);                       // mesmo com mature: true
+  assert.ok(!P.systemPrompt(kid).includes('Conteúdo adulto'));
+  assert.equal(St.isAdultContent(adv({ character: { name: 'A', description: 'sem idade', age: 25 } })), true);
+  assert.equal(St.isAdultContent(adv({ character: { name: 'A', description: 'Jovem de 17 anos', age: 17 } })), false);
+  assert.equal(St.checkAge(kid, 19).ok, false);
+  assert.match(St.checkAge(kid, 19).error, /não é possível mudar a idade de um menor/i);
+  assert.equal(St.checkAge(kid, 16).ok, true);
+  assert.equal(St.checkAge(adv({ character: { name: 'A', description: 'sem idade' } }), 30).age, 30);
+  assert.equal(St.checkAge(adv(), 5).ok, false);
+  const n = St.newAdventure({ title: 't', premise: 'p', charName: 'N', charAge: 15, mature: true }, 'i');
+  assert.equal(n.mature, false);
+  assert.equal(St.newAdventure({ title: 't', premise: 'p', charName: 'N', charAge: 30, mature: true }, 'i').mature, true);
+  const init = St.newAdventure({ title: 't', premise: 'p', charName: 'N', charAge: 30, init: { hp: 14, inventory: [{ name: 'Tocha', qty: 2 }, { name: '' }] } }, 'i');
+  assert.deepEqual([init.state.hp, init.state.hpMax, init.state.inventory.length], [14, 14, 1]);
+});
+
+test('cena: hora e clima viram tom visual', () => {
+  assert.deepEqual(St.sceneTone({ time: 'Noite fechada', weather: 'chuva fina' }), { time: 'noite', weather: 'chuva' });
+  assert.deepEqual(St.sceneTone({ time: 'madrugada', weather: 'Névoa densa' }), { time: 'madrugada', weather: 'neblina' });
+  assert.deepEqual(St.sceneTone({ time: 'fim de tarde', weather: 'tempestade' }), { time: 'tarde', weather: 'tempestade' });
+  assert.deepEqual(St.sceneTone({}), { time: '', weather: '' });
+});
+
+test('persona, inspiração e completar com IA', () => {
+  const a = St.withDefaults(adv());
+  a.prefs.persona = 'cronista-sombrio';
+  assert.ok(P.systemPrompt(a).includes('cronista sombrio: tom grave'));
+  a.prefs.persona = 'um narrador debochado';
+  assert.ok(P.systemPrompt(a).includes('Persona do narrador: um narrador debochado.'));
+  assert.deepEqual(P.parseIdeas('{"ideas":["a","b","c","d"]}'), ['a', 'b', 'c']);
+  assert.deepEqual(P.parseIdeas('lixo'), []);
+  assert.ok(P.buildInspirationRequest(a, [{ type: 'narrator', text: 'cena' }]).messages[0].content.includes('menores'));
+  const c = P.parseComplete('{"description":"Alto e calmo.","inventory":[{"name":"Corda","qty":2},{"x":1}],"hp":999}');
+  assert.deepEqual([c.description, c.inventory, c.hp], ['Alto e calmo.', [{ name: 'Corda', qty: 2 }], 40]);
+  assert.equal(P.parseComplete('{}'), null);
+  assert.ok(P.buildCompleteRequest({ charName: 'Ana', charAge: 22 }).messages[0].content.includes('22 anos'));
+});
+
 test('backup: ida e volta e validação', () => {
   const items = [{ adv: adv(), messages: [{ i: 1, type: 'narrator', text: 'b' }, { i: 0, type: 'player', text: 'a' }] }];
   const text = B.serialize(B.toDocument(items, new Date('2026-12-08T12:00:00Z')));
@@ -301,4 +368,13 @@ test('dados reais: Glendor e Fiore abrem e geram prompt dentro do limite', { ski
     assert.ok(!req.messages[0].content.includes(messages[0].text) || a.summarizedUpTo === 0);
   }
   assert.equal(fiore.adv.character.name, 'Adam');
+  // idade: Fiore descreve 17 anos (nunca vira 19) e perde o modo adulto; Glendor, 19, mantém
+  assert.equal(St.effectiveAge(fiore.adv), 17);
+  assert.equal(St.isAdultContent(fiore.adv), false);
+  assert.ok(!P.systemPrompt(St.withDefaults(fiore.adv)).includes('Conteúdo adulto'));
+  assert.equal(St.checkAge(fiore.adv, 19).ok, false);
+  assert.equal(St.checkAge(fiore.adv, 17).ok, true);
+  assert.equal(St.effectiveAge(glendor.adv), 19);
+  assert.equal(St.isAdultContent(glendor.adv), true);
+  assert.equal(St.checkAge(glendor.adv, 19).ok, true);
 });

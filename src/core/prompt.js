@@ -10,6 +10,12 @@
   const START_TEXT = '[INÍCIO] Comece a aventura: descreva a cena de abertura em 2 a 3 parágrafos, apresente o cenário e termine convidando o jogador a agir.';
   const ADULT_RULE = 'Regra inegociável: todo personagem em cena sexual ou erótica é um adulto (18+). Nunca escreva conteúdo sexual envolvendo menores e nunca "envelheça" um personagem já estabelecido como menor para liberar uma cena.';
 
+  const PERSONAS = {
+    'bardo-sarcastico': { label: 'Bardo sarcástico', text: 'um bardo sarcástico: ironia fina, comentários afiados, humor seco, sem quebrar o clima da cena' },
+    'cronista-sombrio': { label: 'Cronista sombrio', text: 'um cronista sombrio: tom grave e atmosférico, prosa densa, pressentimento constante' },
+    'contador-caloroso': { label: 'Contador caloroso', text: 'um contador de histórias caloroso: voz acolhedora, detalhes afetuosos, ritmo de fogueira' },
+    'cru-direto': { label: 'Cru e direto', text: 'um narrador cru e direto: frases curtas, sem floreio, foco em ação e consequência' },
+  };
   const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
   const list = (arr) => (arr && arr.length ? arr.join('; ') : '');
 
@@ -44,7 +50,7 @@
   function prefsBlock(a) {
     const p = a.prefs || {};
     const out = [];
-    if (p.persona) out.push(`Persona do narrador: ${p.persona}.`);
+    if (p.persona) out.push(`Persona do narrador: ${PERSONAS[p.persona] ? PERSONAS[p.persona].text : p.persona}.`);
     if (p.length === 'curta') out.push('Respostas mais curtas: 1 a 2 parágrafos.');
     if (p.length === 'longa') out.push('Respostas mais longas e detalhadas: 3 a 6 parágrafos.');
     const t = p.tone || {}, names = { humor: 'humor', horror: 'horror', romance: 'romance', violencia: 'violência' };
@@ -85,7 +91,7 @@ Atributos: ${attrs || 'sem atributos definidos'}${castBlock(a, opts.msgs)}${stat
   • [AGIR]: o personagem tenta fazer isso. Narre o resultado.
   • [PERGUNTAR]: pergunta fora do personagem ao Mestre (regras, o que o personagem percebe, lembranças, dúvidas). Responda direto e brevemente como Mestre, SEM avançar a história e sem inventar consequências.
   • [DADOS]: resultado de uma rolagem real. RESPEITE o resultado estritamente: falha crítica é desastre, falha e sucesso parcial têm custo, sucesso funciona, crítico é extraordinário. Nunca ignore ou reinterprete os dados.
-- Quando uma ação for arriscada e o resultado incerto, e o jogador não tiver rolado, peça uma rolagem ao final da resposta no formato exato [[ROLAR d20 Atributo | motivo curto]] (ex.: [[ROLAR d20 Destreza | escalar o muro molhado]]). Peça no máximo uma por resposta e não narre o desfecho antes da rolagem. Ações triviais não exigem dados.
+- Quando uma ação for arriscada e o resultado incerto, e o jogador não tiver rolado, peça uma rolagem ao final da resposta no formato exato [[ROLAR d20 Atributo CD 15 | motivo curto]] (ex.: [[ROLAR d20 Destreza CD 15 | escalar o muro molhado]]). A CD é a dificuldade: 10 fácil, 15 média, 20 difícil; use "vantagem" ou "desvantagem" depois do atributo quando as circunstâncias favorecerem ou atrapalharem. Peça no máximo uma por resposta e não narre o desfecho antes da rolagem. Ações triviais não exigem dados.
 - Mantenha a continuidade: lembre nomes, lugares, promessas e consequências anteriores.${voiceRule}
 
 # Como dar vida aos personagens e ao mundo
@@ -97,7 +103,7 @@ Atributos: ${attrs || 'sem atributos definidos'}${castBlock(a, opts.msgs)}${stat
 - O mundo anda sozinho: consequências, eventos fora de cena, o tempo passa.
 - Todo NPC novo entra com um detalhe marcante e um desejo próprio, e com nome quando for natural.
 - Termine com um gancho ou com um NPC se dirigindo diretamente ao jogador.${openings}
-${a.mature
+${ST.isAdultContent(a)
   ? `
 # Conteúdo adulto
 Esta é uma ficção privada para um adulto. Temas maduros são permitidos: violência, horror, linguagem forte e cenas românticas e sensuais quando o jogador as conduzir ou a trama as pedir. Escreva com naturalidade e sem moralizar. ${ADULT_RULE}`
@@ -171,6 +177,24 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     try { const o = JSON.parse(t.slice(s, e + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
   }
 
-  MI.prompt = { RECENT_KEEP, SUMMARIZE_AT, SUMMARY_MAX, START_TEXT, ADULT_RULE, systemPrompt, buildTurnRequest, shouldSummarize, buildSummaryRequest, parseSummary, buildDirectorRequest, extractJson, recentOpenings };
+  /* ---------- Inspiração e "Completar com IA" ---------- */
+  function buildInspirationRequest(a, msgs) {
+    const recent = msgs.slice(-6).map(line).join('\n\n');
+    return { task: 'inspiration', system: '', messages: [{ role: 'user', content: `Você ajuda um jogador de RPG de texto que travou. Cena atual e últimas mensagens:\n\n${recent}\n\nSugira 3 ideias curtas (até 12 palavras cada) do que o personagem ${a.character?.name || ''} pode fazer ou dizer agora, bem diferentes entre si, na primeira pessoa do jogador, sem numerar. Respeite as regras de idade: nada sexual envolvendo menores. Responda SOMENTE com JSON: {"ideas":["...","...","..."]}` }] };
+  }
+  function parseIdeas(x) {
+    const o = typeof x === 'string' ? extractJson(x) : x;
+    return o && Array.isArray(o.ideas) ? o.ideas.map((s) => clip(String(s).trim(), 140)).filter(Boolean).slice(0, 3) : [];
+  }
+  function buildCompleteRequest(f) {
+    return { task: 'complete', system: '', messages: [{ role: 'user', content: `Complete a ficha de um personagem de RPG de texto, em português do Brasil.\nAventura: ${f.title || '(sem título)'} — ${f.genre || 'gênero livre'}\nPremissa: ${f.premise || '(sem premissa)'}\nPersonagem: ${f.charName || '(sem nome)'}${f.charAge ? ', ' + f.charAge + ' anos' : ''}\nDescrição atual: ${f.charDesc || '(vazia)'}\n\nExpanda a descrição (aparência, história e jeito, até 90 palavras, mantendo a idade informada), sugira o inventário inicial (3 a 6 itens que combinem) e os pontos de vida iniciais (8 a 20). Responda SOMENTE com JSON: {"description":"...","inventory":[{"name":"","qty":1}],"hp":12}` }] };
+  }
+  function parseComplete(x) {
+    const o = typeof x === 'string' ? extractJson(x) : x;
+    if (!o || typeof o.description !== 'string') return null;
+    return { description: clip(o.description.trim(), 700), inventory: Array.isArray(o.inventory) ? o.inventory.filter((i) => i && i.name).slice(0, 8).map((i) => ({ name: String(i.name).slice(0, 60), qty: Math.max(1, Math.round(+i.qty || 1)) })) : [], hp: Math.min(40, Math.max(1, Math.round(+o.hp || 10))) };
+  }
+
+  MI.prompt = { PERSONAS, buildInspirationRequest, parseIdeas, buildCompleteRequest, parseComplete, RECENT_KEEP, SUMMARIZE_AT, SUMMARY_MAX, START_TEXT, ADULT_RULE, systemPrompt, buildTurnRequest, shouldSummarize, buildSummaryRequest, parseSummary, buildDirectorRequest, extractJson, recentOpenings };
   if (typeof module !== 'undefined') module.exports = MI.prompt;
 })(typeof window !== 'undefined' ? window : globalThis);

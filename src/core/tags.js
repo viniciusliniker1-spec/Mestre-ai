@@ -17,7 +17,12 @@
     if (!m) return null;
     const hint = m[2].toLowerCase();
     const attribute = (attrs || []).find((a) => hint.includes(a.toLowerCase().slice(0, 4))) || '';
-    return { sides: +m[1], attribute, reason: m[3].trim() };
+    const cd = hint.match(/\bcd\s*(\d{1,2})/);
+    const adv = /desvantagem/.test(hint) ? 'desvantagem' : /vantagem/.test(hint) ? 'vantagem' : '';
+    const out = { sides: +m[1], attribute, reason: m[3].trim() };
+    if (cd) out.dc = +cd[1];
+    if (adv) out.adv = adv;
+    return out;
   }
 
   const stripRoll = (text) => text.replace(ROLL_RE, '').trimEnd();

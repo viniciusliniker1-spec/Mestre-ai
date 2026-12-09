@@ -29,9 +29,11 @@ const fake = () => {
       get: async () => ({ exists: docs.has(p), data: () => docs.get(p) }),
     }),
   };
-  const DIRECTOR = { cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', want: 'achar o irmão', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', ambience: 'chuva' } };
+  const DIRECTOR = { cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', want: 'achar o irmão', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' } };
   const reply = (input) => {
     if (input.includes('DIRETOR DE CENA')) return JSON.stringify(DIRECTOR);
+    if (input.includes('Sugira 3 ideias')) return JSON.stringify({ ideas: ['Pergunto o nome dela', 'Examino a faca na mesa', 'Peço uma bebida'] });
+    if (input.includes('Complete a ficha de um personagem')) return JSON.stringify({ description: 'Ana é alta, de olhar firme e passos silenciosos.', inventory: [{ name: 'Adaga', qty: 1 }, { name: 'Corda', qty: 2 }], hp: 12 });
     if (input.includes('Reescreva o resumo desta sessão')) return JSON.stringify({ summary: 'Situação: x. Relações: y. Pendências: z.', recap: 'Anteriormente, na taverna...' });
     const t = input.split('# Sua tarefa')[0];
     const last = [...t.matchAll(/\[(PERGUNTAR|DADOS|FALAR|AGIR|INÍCIO)\]/g)].pop();

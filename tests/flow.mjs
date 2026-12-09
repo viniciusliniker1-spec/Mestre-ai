@@ -22,6 +22,19 @@ export async function play(page, { exportJson, log = console.log }) {
   await page.fill('#f-title', 'Teste de Fumaça');
   await page.fill('#f-premise', 'Uma taverna sob a chuva.');
   await page.fill('#f-cname', 'Ana');
+  // idade obrigatória; menor de 18 trava o conteúdo adulto
+  assert.equal(await page.getAttribute('#f-age', 'required'), '');
+  await page.fill('#f-age', '16');
+  assert.equal(await page.isDisabled('#f-mature'), true);
+  assert.equal(await page.isChecked('#f-mature'), false);
+  assert.equal(await page.isVisible('#f-mature-note'), true);
+  await page.fill('#f-age', '27');
+  assert.equal(await page.isDisabled('#f-mature'), false);
+  ok('idade < 18 trava o conteúdo adulto');
+  // completar com IA
+  await page.click('#aiBtn');
+  await page.waitForFunction(() => document.querySelector('#f-cdesc').value.includes('olhar firme'));
+  ok('✨ completar com IA preenche a descrição');
   await page.fill('input[name=attr_Destreza]', '3');
   await page.click('button[value=ok]');
   await page.waitForSelector('.narr');
@@ -38,20 +51,31 @@ export async function play(page, { exportJson, log = console.log }) {
   assert.equal(await count(page, '.narr'), 2);
   ok('falar');
 
+  // cena e painel do herói
+  await page.waitForFunction(() => document.querySelector('#scene') && /Taverna/.test(document.querySelector('#scene').textContent));
+  assert.equal(await page.getAttribute('#stage', 'data-time'), 'noite');
+  assert.equal(await page.getAttribute('#stage', 'data-weather'), 'chuva');
+  assert.match(await page.textContent('#pbody'), /Adaga/);                 // inventário inicial da IA
+  await page.fill('#pbody input[aria-label="Vida atual"]', '6'); await page.press('#pbody input[aria-label="Vida atual"]', 'Tab');
+  await page.waitForFunction(() => document.querySelector('.hpbar i')?.style.width === '50%');
+  await page.fill('#pbody input[placeholder="Adicionar condição…"]', 'Sangrando'); await page.press('#pbody input[placeholder="Adicionar condição…"]', 'Enter');
+  await page.waitForSelector('#pbody .chip');
+  ok('barra de cena, fundo por hora/clima, ficha do herói editável');
+
   // personagens vívidos: fala nomeada colorida, diretor de cena cria o elenco
-  await page.waitForFunction(() => /Elenco \(1\)/.test(document.querySelector('#castBtn').textContent), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Elenco \(1\)/.test(document.querySelector('.ptab[data-t=cast]').textContent), null, { timeout: 15000 });
   assert.ok((await count(page, '.narr .fala .who')) >= 1);
   assert.equal(await page.locator('.narr .fala .who').first().textContent(), 'Lumi');
   assert.ok(!(await page.locator('#colx').textContent()).includes('<fala'), 'tags não aparecem na tela');
-  await page.click('#castBtn');
-  await page.waitForSelector('#cast .card');
-  const cardTxt = await page.locator('#cast .card').first().textContent();
+  await page.click('.ptab[data-t=cast]');
+  await page.waitForSelector('#pbody .card');
+  const cardTxt = await page.locator('#pbody .card').first().textContent();
   assert.ok(cardTxt.includes('Lumi') && cardTxt.includes('cabelo vermelho'));
-  await page.click('#cast .card >> text=Editar');
-  await page.fill('#cast .edit input[data-k=speech]', 'sussurra e provoca');
-  await page.click('#cast .edit .btn');
-  await page.waitForFunction(() => document.querySelector('#cast .card')?.textContent.includes('sussurra e provoca'));
-  await page.click('#cast-close');
+  await page.click('#pbody .card >> text=Editar');
+  await page.fill('#pbody .edit input[data-k=speech]', 'sussurra e provoca');
+  await page.click('#pbody .edit .btn');
+  await page.waitForFunction(() => document.querySelector('#pbody .card')?.textContent.includes('sussurra e provoca'));
+  await page.click('.ptab[data-t=hero]');
   ok('elenco: Lumi criada pelo diretor, falas coloridas, edição no painel');
 
   // agir com dado
@@ -65,6 +89,21 @@ export async function play(page, { exportJson, log = console.log }) {
   assert.match(diceTxt, /1d20\+3 \(Destreza\)/);
   ok('agir + dado de atributo: ' + diceTxt.slice(0, 40));
 
+  // CD e vantagem
+  await page.selectOption('#attr', 'Destreza'); await page.selectOption('#dc', '15'); await page.selectOption('#adv', 'vantagem');
+  await page.fill('#inp', 'Salto de novo.'); await page.click('#send'); await idle(page);
+  const cdTxt = await page.locator('.dice').last().textContent();
+  assert.match(cdTxt, /com vantagem/); assert.match(cdTxt, /vs CD 15/);
+  ok('dado com vantagem e CD: ' + cdTxt.slice(0, 60));
+
+  // inspiração
+  await page.click('#inspBtn');
+  await page.waitForSelector('#ideas .chip.idea');
+  await page.click('#ideas .chip.idea >> nth=1');
+  assert.equal(await page.inputValue('#inp'), 'Examino a faca na mesa');
+  await page.fill('#inp', '');
+  ok('💡 inspiração vira chips que só preenchem a caixa');
+
   // perguntar ao mestre: não gera narração nova
   const narrBefore = await count(page, '.narr');
   await page.click('.tab[data-m=ask]');
@@ -74,6 +113,13 @@ export async function play(page, { exportJson, log = console.log }) {
   await idle(page);
   assert.equal(await count(page, '.narr'), narrBefore);
   ok('perguntar ao mestre');
+
+  // fixar como fato
+  await page.click('#colx .master .tools button:has-text("Fixar")');
+  await page.click('.ptab[data-t=diary]');
+  await page.waitForFunction(() => /📌 /.test(document.querySelector('#pbody').textContent));
+  ok('📌 fixar como fato aparece no diário');
+  await page.click('.ptab[data-t=hero]');
 
   // dados soltos
   const diceBefore = await count(page, '.dice');
@@ -97,6 +143,24 @@ export async function play(page, { exportJson, log = console.log }) {
   await idle(page);
   assert.equal(await count(page, '.dice'), diceB2 + 1);
   ok('botão de rolagem pedido pelo mestre');
+
+  // outra versão e editar (a última jogada precisa ser do jogador, não uma rolagem)
+  await page.click('.tab[data-m=act]');
+  await page.fill('#inp', 'Olho ao redor.');
+  await page.click('#send'); await idle(page);
+  const msgsB = await count(page, '#colx .msg');
+  await page.click('#colx .tools button:has-text("Outra versão")');
+  await idle(page);
+  await page.waitForSelector('#colx .tools button:has-text("Outra versão")');
+  assert.equal(await count(page, '#colx .msg'), msgsB);
+  ok('↻ outra versão troca a última resposta');
+  await page.click('#colx .tools button:has-text("Editar")');
+  await page.waitForFunction(() => document.querySelector('#inp').value === 'Olho ao redor.');
+  assert.equal(await count(page, '#colx .msg'), msgsB - 2);
+  await page.fill('#inp', 'Olho ao redor com cuidado.');
+  await page.click('#send'); await idle(page);
+  assert.ok((await page.locator('.me.act').last().textContent()).includes('com cuidado'));
+  ok('✎ editar a última jogada e reenviar');
 
   // desfazer
   const before = await count(page, '.msg');
@@ -132,6 +196,12 @@ export async function play(page, { exportJson, log = console.log }) {
   await page.setViewportSize({ width: 390, height: 800 });
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(over <= 0, 'overflow horizontal: ' + over);
+  assert.equal(await page.isVisible('#bnav'), true);
+  await page.click('#bnav [data-n=cast]');
+  await page.waitForSelector('#pbody .card');
+  assert.equal(await page.isVisible('#panel'), true);
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'overflow com o painel aberto');
+  await page.click('#bnav [data-n=table]');
   ok('390px sem rolagem horizontal');
   await page.setViewportSize({ width: 1200, height: 800 });
 }
@@ -147,7 +217,17 @@ export async function realBackup(page, { lastRequestSize, log = console.log }) {
   await page.waitForFunction(() => /Glendor/.test(document.querySelector('.top h2')?.textContent || ''));
   const ms = Date.now() - t0;
   assert.ok(ms < 2000, 'Glendor abriu em ' + ms + ' ms');
-  ok(`Glendor abre em ${ms} ms (${await count(page, '.msg')} mensagens na tela)`);
+  const shown = await count(page, '.msg');
+  assert.ok(shown <= 62, 'renderiza só as últimas: ' + shown);
+  assert.equal(await count(page, '.loadmore'), 1);
+  ok(`Glendor abre em ${ms} ms (${shown} mensagens na tela, "Carregar anteriores" disponível)`);
+  await page.click('.loadmore');
+  assert.ok((await count(page, '.msg')) > shown);
+  // aventura antiga: pede a idade (inferida da descrição: 19)
+  assert.equal(await page.isVisible('#agebar'), true);
+  await page.click('#ageBtn');
+  assert.equal(await page.inputValue('#set-body input[type=number]'), '19');
+  await page.click('#set-cancel');
   await page.click('.tab[data-m=ask]');
   await page.fill('#inp', 'Onde estamos?');
   await page.click('#send');
@@ -156,4 +236,22 @@ export async function realBackup(page, { lastRequestSize, log = console.log }) {
   const size = await lastRequestSize();
   assert.ok(size < 200 * 1024, 'prompt ' + size + ' bytes');
   ok(`prompt do Glendor: ${(size / 1024).toFixed(1)} KB (< 200 KB)`);
+
+  // Fiore: Adam tem 17 anos. A idade nunca sobe para liberar conteúdo adulto.
+  await page.click('.item >> text=Cidade de Fiore');
+  await page.waitForFunction(() => /Fiore/.test(document.querySelector('.top h2')?.textContent || ''));
+  assert.equal(await page.isVisible('#t-mat'), false);              // sem selo adulto: 17 < 18
+  await page.click('#ageBtn');
+  assert.equal(await page.inputValue('#set-body input[type=number]'), '17');
+  assert.equal(await page.isDisabled('#s-mature'), true);
+  assert.equal(await page.isChecked('#s-mature'), false);
+  await page.fill('#set-body input[type=number]', '19');
+  await page.click('#set-save');
+  assert.match(await page.textContent('#set-err'), /não é possível mudar a idade de um menor/i);
+  assert.equal(await page.isDisabled('#s-mature'), true);
+  await page.fill('#set-body input[type=number]', '17');
+  await page.click('#set-save');
+  await page.waitForFunction(() => !document.querySelector('#set').open);
+  assert.equal(await page.isVisible('#agebar'), false);
+  ok('Fiore: idade 17 mantida, 19 recusada, conteúdo adulto travado');
 }

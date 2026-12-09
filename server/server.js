@@ -103,7 +103,9 @@ async function* mockStream(messages, task) {
   const content = messages[messages.length - 1]?.content || '';
   let text;
   if (task === 'summary') text = JSON.stringify({ summary: 'Situação: teste. Relações: nenhuma. Pendências: nenhuma.', recap: 'Anteriormente, na névoa...' });
-  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', ambience: 'chuva' } });
+  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' } });
+  else if (task === 'inspiration') text = JSON.stringify({ ideas: ['Pergunto o nome dela', 'Examino a faca na mesa', 'Peço uma bebida'] });
+  else if (task === 'complete') text = JSON.stringify({ description: 'Ana é alta, de olhar firme e passos silenciosos.', inventory: [{ name: 'Adaga', qty: 1 }, { name: 'Corda', qty: 2 }], hp: 12 });
   else {
     const t = content.split('# Sua tarefa')[0];
     const last = [...t.matchAll(/\[(PERGUNTAR|DADOS|FALAR|AGIR|INÍCIO)\]/g)].pop();

@@ -8,20 +8,21 @@
   // Devolve as mensagens do turno (sem i/t), na ordem. `rng` é opcional (testes).
   function entriesFor(adv, o, rng) {
     const name = adv.character.name;
+    if (o.mode === 'regen') return [];
     if (o.autoStart) return [{ type: 'player', mode: 'start', hidden: true, text: P.START_TEXT }];
     if (o.mode === 'say') return [{ type: 'player', mode: 'say', text: `[FALAR] ${name}: "${o.text}"`, display: o.text }];
     if (o.mode === 'ask') return [{ type: 'player', mode: 'ask', text: `[PERGUNTAR] ${o.text}`, display: o.text }];
     const diceEntry = (d, label) => ({ type: 'dice', mode: 'roll', text: '[DADOS] ' + D.diceText(d, label), display: D.diceText(d, label), dice: d });
     if (o.mode === 'act') {
       const out = [{ type: 'player', mode: 'act', text: `[AGIR] ${o.text}`, display: o.text }];
-      if (o.attribute) out.push(diceEntry(D.rollDice(20, 1, D.modifierFor(adv.character, o.attribute), rng), o.attribute));
+      if (o.attribute) out.push(diceEntry(D.rollDice(20, 1, D.modifierFor(adv.character, o.attribute), rng, { adv: o.adv, dc: o.dc }), o.attribute));
       return out;
     }
     if (o.mode === 'roll') {
       const sides = D.clampSides(o.sides), count = D.clampCount(o.count);
       const mod = (o.modifier || 0) + (o.attribute ? D.modifierFor(adv.character, o.attribute) : 0);
       const label = [o.attribute, o.reason].filter(Boolean).join(' · ');
-      return [diceEntry(D.rollDice(sides, count, mod, rng), label)];
+      return [diceEntry(D.rollDice(sides, count, mod, rng, { adv: o.adv, dc: o.dc }), label)];
     }
     return [];
   }

@@ -26,11 +26,15 @@
     <label for="f-style">Estilo do narrador (opcional)</label>
     <input type="text" id="f-style" name="narratorStyle" placeholder="Sarcástico, poético, cru e direto, sensual…">
     <label for="f-cname">Seu personagem</label>
-    <input type="text" id="f-cname" name="charName" required placeholder="Nome">
+    <div class="row2"><input type="text" id="f-cname" name="charName" required placeholder="Nome">
+      <input type="number" id="f-age" name="charAge" required min="8" max="120" placeholder="Idade" aria-label="Idade do personagem"></div>
     <textarea id="f-cdesc" name="charDesc" rows="2" placeholder="Aparência, história, habilidades…" style="margin-top:8px"></textarea>
+    <div class="actions" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn ghost" id="aiBtn">✨ Completar com IA</button><span class="hint" id="aiNote" style="padding:8px 0"></span></div>
     <label>Atributos (modificadores de -2 a +5)</label>
     <div class="attrs" id="attrs"></div>
+    <div id="f-prefs"></div>
     <div class="check"><input type="checkbox" id="f-mature" name="mature" checked><label for="f-mature">Permitir conteúdo adulto (NSFW)</label></div>
+    <div class="hint" id="f-mature-note" hidden>Personagens menores de 18 anos não têm conteúdo adulto. Esta opção fica desligada e travada.</div>
     <div class="actions">
       <button type="button" class="btn ghost" id="cancel">Cancelar</button>
       <button class="btn" value="ok">Criar e começar</button>
@@ -45,8 +49,9 @@
   <div class="actions"><button class="btn ghost" id="bk-close">Fechar</button><button class="btn" id="bk-copy">Copiar</button></div>
 </dialog>
 
-<dialog id="cast">
-  <h3>Elenco</h3>
-  <div id="cast-body"></div>
-  <div class="actions"><button class="btn ghost" id="cast-close">Fechar</button></div>
+<dialog id="set">
+  <h3>Configurações da aventura</h3>
+  <div id="set-body"></div>
+  <div class="hint" id="set-err" style="color:var(--danger)"></div>
+  <div class="actions"><button class="btn ghost" id="set-cancel">Cancelar</button><button class="btn" id="set-save">Salvar</button></div>
 </dialog>
