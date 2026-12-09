@@ -14,13 +14,13 @@ const PASSWORD = process.env.PASSWORD || '';
 const ELEVEN_KEY = process.env.ELEVEN_API_KEY || '';
 const ELEVEN_MODEL = process.env.ELEVEN_MODEL || 'eleven_multilingual_v2';
 const VOICES = {
-  narrator: process.env.ELEVEN_NARRATOR_VOICE || '',
-  female: process.env.ELEVEN_FEMALE_VOICE || '',
+  narrator: process.env.ELEVEN_NARRATOR_VOICE || 'jPNNDOpmwKmRH42gnBi8',
+  female: process.env.ELEVEN_FEMALE_VOICE || 'YnkpRiB9vElBGP7oVHqm',
   male: process.env.ELEVEN_MALE_VOICE || process.env.ELEVEN_NARRATOR_VOICE || '',
 };
 // Vozes por personagem: ELEVEN_CAST_VOICES="isabela=<voice_id>,ana=<voice_id>" (nome sem acento e em minúsculas)
 const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES || '').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
+const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES ?? 'isabela=n2a9VtkZLl8j1FSXHsL7').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
 const PROVIDER = (process.env.PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : 'mock')).toLowerCase();
 const MODEL = process.env.MODEL || (PROVIDER === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o');
 const QUICK_MODEL = process.env.QUICK_MODEL || MODEL;
