@@ -1,0 +1,84 @@
+// Abre dist/artifact.html com um window.claude falso (banco em memória, narrador de mentira).
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, play, realBackup } from './flow.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const fake = () => {
+  const docs = new Map(); // caminho -> dados
+  const W = window;
+  W.__calls = []; W.__saved = [];
+  const kids = (p) => [...docs.keys()].filter((k) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/'));
+  const snap = (keys) => ({ docs: keys.map((k) => ({ id: k.split('/').pop(), data: () => JSON.parse(JSON.stringify(docs.get(k))) })) });
+  const query = (p, flt = [], ord = null) => ({
+    where: (f, op, v) => query(p, [...flt, [f, op, v]], ord),
+    orderBy: (f) => query(p, flt, f),
+    get: async () => {
+      let ks = kids(p).filter((k) => flt.every(([f, op, v]) => op === '>=' ? docs.get(k)[f] >= v : true));
+      if (ord) ks.sort((a, b) => docs.get(a)[ord] - docs.get(b)[ord]);
+      return snap(ks);
+    },
+  });
+  const db = {
+    collection: (p) => query(p),
+    doc: (p) => ({
+      set: async (d) => { if (JSON.stringify(d).length > 256 * 1024) throw new Error('doc grande'); docs.set(p, JSON.parse(JSON.stringify(d))); },
+      update: async (d) => { docs.set(p, { ...docs.get(p), ...JSON.parse(JSON.stringify(d)) }); },
+      delete: async () => { docs.delete(p); },
+      get: async () => ({ exists: docs.has(p), data: () => docs.get(p) }),
+    }),
+  };
+  const reply = (input) => {
+    const t = input.split('# Sua tarefa')[0];
+    if (input.startsWith('Resuma esta sessão')) return 'Resumo de teste.';
+    const last = [...t.matchAll(/\[(PERGUNTAR|DADOS|FALAR|AGIR|INÍCIO)\]/g)].pop();
+    const k = last ? last[1] : '';
+    if (k === 'PERGUNTAR') return 'Como Mestre: há cinco pessoas na sala.';
+    if (k === 'DADOS') return 'Os dados decidem a cena e a chuva aperta.';
+    return 'A chuva bate nas janelas da taverna.\n\nUm estranho levanta o olhar.\n\n[[ROLAR d20 Percepção | notar a faca na mesa]]';
+  };
+  const sample = async (input, o = {}) => {
+    W.__calls.push(input);
+    if (typeof input !== 'string') throw { code: 'invalid' };
+    const text = reply(input);
+    for (let n = 6; n < text.length + 6; n += 6) {
+      if (o.signal && o.signal.aborted) throw { code: 'cancelled' };
+      o.onText && o.onText({ text: text.slice(0, n) });
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    return { text, truncated: false };
+  };
+  sample.json = async () => ({});
+  const dictation = { start: async () => {}, stop: async () => {}, onPartial() {}, onFinal() {}, onState() {} };
+  const tts = { speak: async () => {}, stop: async () => {}, onState() {}, setRate() {} };
+  const downloads = { save: async ({ filename, data }) => { W.__saved.push({ filename, data }); return { status: 'saved' }; } };
+  W.claude = { use: async (n) => ({ db, sample, downloads, dictation, tts })[n] || null };
+};
+
+const html = fs.readFileSync(path.join(ROOT, 'dist/artifact.html'), 'utf8');
+const page_html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${html}</body></html>`;
+
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => { errors.push(e.message); if (process.env.DBG) console.log('PAGEERR', e.message); });
+  page.on('console', (m) => m.type() === 'error' && !/fonts|ERR_FAILED/.test(m.text()) && errors.push(m.text()));
+  await page.addInitScript(fake);
+  await ctx.route('https://artifact.test/', (r) => r.fulfill({ contentType: 'text/html', body: page_html }));
+  await page.goto('https://artifact.test/');
+  console.log('artefato: fluxos de jogo');
+  await play(page, { exportJson: async (p) => {
+    await p.click('#expBtn');
+    await p.waitForFunction(() => window.__saved.length > 0);
+    return p.evaluate(() => window.__saved.at(-1).data);
+  } });
+  console.log('artefato: backup real');
+  await page.evaluate(() => { window.__calls.length = 0; });
+  await realBackup(page, { lastRequestSize: () => page.evaluate(() => new TextEncoder().encode(window.__calls.at(-1)).length) });
+  if (errors.length) throw new Error('erros no console: ' + errors.join(' | '));
+  console.log('OK artefato');
+} finally { await browser.close(); }

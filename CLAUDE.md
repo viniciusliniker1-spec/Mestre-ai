@@ -11,7 +11,10 @@ O plano de execução atual está em `docs/PLANO-IMERSAO.md`.
 | Artefato publicado (versão em uso, com as aventuras na nuvem) | https://claude.ai/artifact/6zoCSqi5LzyYByvAwuYiqt |
 | Cópia congelada da v3 (para voltar atrás) | https://claude.ai/artifact/6YYzpEJ4aoruJAxQQ1mAp5 |
 | Código-fonte da v3 do artefato | `artifact/index.html` (cópia idêntica em `backup/artifact-v3.html`) |
-| Versão com servidor (base do futuro PWA) | `server.js`, `public/index.html`, `.env.example` |
+| Código-fonte único (núcleo, interface, plataformas) | `src/core`, `src/ui`, `src/platform/{artifact,pwa}.js` |
+| Servidor fino do PWA (API v2) | `server/server.js`, `.env.example` |
+| Build: `dist/artifact.html` (para publicar) e `dist/pwa/` | `npm run build` |
+| Testes | `npm test` (core + fumaça do artefato + fumaça do PWA) |
 | Backup das aventuras (formato de importação do app) | `backup/mestre-ia-backup-2026-12-08.json` |
 | Backup bruto do banco (um JSON por documento) | `backup/db-2026-12-08/` |
 

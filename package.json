@@ -1,1 +1,10 @@
-{ "name": "mestre-ia", "version": "0.1.0", "private": true, "scripts": { "start": "node server.js" } }
+{
+  "name": "mestre-ia",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "build": "node build/build.mjs",
+    "start": "node build/build.mjs && node server/server.js",
+    "test": "node build/build.mjs && node --test tests/core.test.js && node tests/smoke-artifact.mjs && node tests/smoke-pwa.mjs"
+  }
+}

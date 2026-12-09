@@ -1,0 +1,46 @@
+<div class="app">
+  <aside id="side">
+    <div class="brand">Mestre IA</div>
+    <div class="status" id="status">Conectando…</div>
+    <button class="btn" id="newBtn">+ Nova aventura</button>
+    <div class="list" id="list"></div>
+    <div id="bk-note"></div>
+    <div class="side-foot">
+      <button class="btn ghost" id="expBtn">⬇ Exportar backup</button>
+      <button class="btn ghost" id="impBtn">⬆ Importar</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>Nova aventura</h3>
+    <label for="f-title">Título</label>
+    <input type="text" id="f-title" name="title" required placeholder="Ex.: A Cidade dos Sussurros">
+    <label for="f-genre">Gênero e tom</label>
+    <input type="text" id="f-genre" name="genre" placeholder="Fantasia sombria, romance, ficção científica, terror…">
+    <label for="f-premise">Premissa: o mundo e o ponto de partida</label>
+    <textarea id="f-premise" name="premise" required rows="4" placeholder="Descreva o cenário, a situação inicial e o que está em jogo. Pode ser uma frase só."></textarea>
+    <label for="f-style">Estilo do narrador (opcional)</label>
+    <input type="text" id="f-style" name="narratorStyle" placeholder="Sarcástico, poético, cru e direto, sensual…">
+    <label for="f-cname">Seu personagem</label>
+    <input type="text" id="f-cname" name="charName" required placeholder="Nome">
+    <textarea id="f-cdesc" name="charDesc" rows="2" placeholder="Aparência, história, habilidades…" style="margin-top:8px"></textarea>
+    <label>Atributos (modificadores de -2 a +5)</label>
+    <div class="attrs" id="attrs"></div>
+    <div class="check"><input type="checkbox" id="f-mature" name="mature" checked><label for="f-mature">Permitir conteúdo adulto (NSFW)</label></div>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="cancel">Cancelar</button>
+      <button class="btn" value="ok">Criar e começar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bk">
+  <h3>Backup das aventuras</h3>
+  <p style="color:var(--muted);margin:0 0 10px">Este aparelho não permite salvar arquivo daqui. Copie o texto abaixo e guarde num arquivo .json. Para restaurar, salve esse texto como arquivo .json e use Importar.</p>
+  <textarea id="bk-text" readonly></textarea>
+  <div class="actions"><button class="btn ghost" id="bk-close">Fechar</button><button class="btn" id="bk-copy">Copiar</button></div>
+</dialog>
