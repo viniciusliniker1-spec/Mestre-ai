@@ -88,6 +88,8 @@ test('voz: trechos por voz, quem fala, divisão e junção', () => {
     assert.deepEqual(r.map((x) => x.voice), ['narrator', 'female', 'narrator']);
     assert.ok(r[1].text.startsWith('Escuta'));
     assert.ok(S.segments(t).every((x) => x.voice === 'narrator'));
+    assert.ok(S.segments(t, { femaleNames: ['Isabela'], single: true }).every((x) => x.voice === 'narrator' && !x.who));
+    assert.ok(S.segments('<fala de="Lumi" g="f">Oi.</fala>', { single: true }).every((x) => x.voice === 'narrator' && !x.who));
   }
   const merged = S.segments('Um.\n\nDois.\n<fala de="Lumi" g="f">Ela.</fala>\n<fala de="Mara" g="f">Outra.</fala>\nTrês.', { merge: true });
   assert.deepEqual(merged.map((s) => [s.voice, s.text]), [['narrator', 'Um.\n\nDois.'], ['female', 'Ela.'], ['female', 'Outra.'], ['narrator', 'Três.']]);

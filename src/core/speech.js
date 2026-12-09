@@ -60,11 +60,11 @@
       // o elenco manda no gênero quando o personagem é conhecido (opts.genderFor)
       const g = speech ? ((opts.genderFor && opts.genderFor(who)) || piece.g) : 'n';
       // só as mulheres usam a voz feminina; todo o resto fala com a voz do mestre
-      const voice = g === 'f' ? 'female' : 'narrator';
-      const names = (opts.femaleNames || []).map(nrm).filter(Boolean);
+      const voice = g === 'f' && !opts.single ? 'female' : 'narrator';
+      const names = opts.single ? [] : (opts.femaleNames || []).map(nrm).filter(Boolean);
       for (const p of piece.text.split(/\n+/).map((s) => s.trim()).filter(Boolean)) {
         const parts = !speech && names.length ? splitQuotes(p, names, (opts.maleNames || []).map(nrm).filter(Boolean), qstate) : [{ text: p, female: false }];
-        for (const q of parts) for (const part of splitLong(q.text.trim(), maxChars)) if (part) segs.push({ voice: q.female ? 'female' : voice, who: q.female ? (opts.femaleNames || [])[0] : who, text: part });
+        for (const q of parts) for (const part of splitLong(q.text.trim(), maxChars)) if (part) segs.push({ voice: q.female ? 'female' : voice, who: opts.single ? '' : q.female ? (opts.femaleNames || [])[0] : who, text: part });
       }
     }
     if (opts.merge) {
