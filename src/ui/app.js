@@ -537,7 +537,7 @@
     };
     return card;
   }
-  const DEFAULT_VOICES = { narrator: 'buttery', female: 'airy', male: 'rounded' };
+  const DEFAULT_VOICES = { narrator: 'buttery', female: 'glassy', male: 'rounded' };
   const voiceKind = () => (P.tts && P.tts.kind === 'browser' ? 'browser' : P.tts && P.tts.kind === 'eleven' ? 'eleven' : 'claude');
   const vpref = (r) => (voiceKind() === 'browser' ? 'bv' : 'v') + r;   // chaves das vozes padrão, por mecanismo
   const voiceDefaults = () => (P.tts && P.tts.defaults) || DEFAULT_VOICES;
@@ -565,7 +565,7 @@
     }
     if (hasTTS()) {
       const fb = el('label', 'opts'); fb.append(el('span', '', 'Voz feminina para (nomes, separados por vírgula):'));
-      const fi = el('input'); fi.type = 'text'; fi.id = 'femNames'; fi.value = pref('femNames', 'Isabela'); fi.placeholder = 'Isabela, Lumi';
+      const fi = el('input'); fi.type = 'text'; fi.id = 'femNames'; fi.value = pref('femNames', 'Isabela, Bela'); fi.placeholder = 'Isabela, Bela, Lumi';
       fi.onchange = () => setPref('femNames', fi.value.trim()); fb.append(fi); box.append(fb);
     }
     const list = castList();
@@ -692,7 +692,7 @@
   async function speakText(text) {
     if (!hasTTS()) return;
     const cast = S.cur ? S.cur.cast : {};
-    const femaleNames = String(pref('femNames', 'Isabela')).split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+    const femaleNames = String(pref('femNames', 'Isabela, Bela')).split(/[,;]/).map((x) => x.trim()).filter(Boolean);
     const segs = SP.segments(text, { femaleNames, maleNames: S.cur && S.cur.character && S.cur.character.name ? [S.cur.character.name] : [], maxChars: P.tts.maxChars, merge: P.tts.merge, genderFor: (w) => { const c = w && ST.findInCast(cast, w); return c && c.gender !== 'n' ? c.gender : undefined; } });
     for (const g of segs) { const c = g.who && ST.findInCast(cast, g.who); if (c && c.voice) g.pick = c.voice; }
     if (!segs.length) return;

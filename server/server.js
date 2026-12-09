@@ -20,7 +20,7 @@ const VOICES = {
 };
 // Vozes por personagem: ELEVEN_CAST_VOICES="isabela=<voice_id>,ana=<voice_id>" (nome sem acento e em minúsculas)
 const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES ?? 'isabela=n2a9VtkZLl8j1FSXHsL7').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
+const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES ?? 'isabela=n2a9VtkZLl8j1FSXHsL7,bela=n2a9VtkZLl8j1FSXHsL7').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
 const PROVIDER = (process.env.PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : 'mock')).toLowerCase();
 const MODEL = process.env.MODEL || (PROVIDER === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o');
 const QUICK_MODEL = process.env.QUICK_MODEL || MODEL;
@@ -189,13 +189,15 @@ async function handleTTS(req, res) {
   const first = normName(b.who).split('-')[0];
   const voice = own || CAST_VOICES[normName(b.who)] || CAST_VOICES[first] || VOICES[b.voice] || VOICES.narrator;
   if (!text || !voice) return json(res, 400, { error: 'Texto ou voz ausente.' });
-  const key = crypto.createHash('sha1').update([voice, ELEVEN_MODEL, text].join('|')).digest('hex');
+  // vozes femininas ficam mais expressivas e joviais
+  const young = voice !== VOICES.narrator && voice !== VOICES.male;
+  const key = crypto.createHash('sha1').update([voice, ELEVEN_MODEL, young ? 'y' : '', text].join('|')).digest('hex');
   const cacheFile = path.join(DATA_DIR, 'tts-cache', key + '.mp3');
   if (fs.existsSync(cacheFile)) { res.writeHead(200, { 'content-type': 'audio/mpeg' }); return fs.createReadStream(cacheFile).pipe(res); }
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': ELEVEN_KEY, 'content-type': 'application/json', accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: ELEVEN_MODEL, voice_settings: { stability: 0.5, similarity_boost: 0.8 } }),
+    body: JSON.stringify({ text, model_id: ELEVEN_MODEL, voice_settings: young ? { stability: 0.35, similarity_boost: 0.8, style: 0.4, use_speaker_boost: true } : { stability: 0.5, similarity_boost: 0.8 } }),
   });
   if (!r.ok) { console.error('ElevenLabs', r.status, (await r.text()).slice(0, 300)); return json(res, 502, { error: `ElevenLabs respondeu ${r.status}` }); }
   const buf = Buffer.from(await r.arrayBuffer());

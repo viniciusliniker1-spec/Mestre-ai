@@ -66,8 +66,10 @@
     // Cada trecho vira uma linha com a voz do seu personagem: a do NPC (se escolhida) ou a padrão do gênero.
     speak: (segments, o = {}) => {
       const map = o.voices || {};
-      const lines = segments.map((s) => ({ text: s.text.slice(0, 2000), voice: (s.pick && s.pick.claude) || map[s.voice] || 'buttery' }));
-      return tts.speak(lines, { rate: o.rate, language: 'pt-BR' });
+      // mulheres falam um pouco mais rápido, para soar mais jovens
+      const base = o.rate || 1;
+      const lines = segments.map((s) => ({ text: s.text.slice(0, 2000), voice: (s.pick && s.pick.claude) || map[s.voice] || 'buttery', rate: Math.min(1.5, Math.max(0.7, base * (s.voice === 'female' ? 1.1 : 1))) }));
+      return tts.speak(lines, { rate: base, language: 'pt-BR' });
     },
     stop: () => tts.stop().catch(() => {}),
     setRate: (r) => { if (tts.setRate) tts.setRate(r); },

@@ -81,7 +81,7 @@ try {
     return p.evaluate(() => window.__saved.at(-1).data);
   } });
   const voices = await page.evaluate(() => [...new Set((window.__spoken || []).flatMap((x) => x.lines.map((l) => l.voice)))]);
-  if (!(voices.includes('buttery') && voices.includes('airy'))) throw new Error('vozes por personagem não chegaram ao tts: ' + voices);
+  if (!(voices.includes('buttery') && voices.includes('glassy'))) throw new Error('vozes por personagem não chegaram ao tts: ' + voices);
   console.log('  ✓ narração com vozes diferentes por personagem:', voices.join(', '));
   console.log('artefato: backup real');
   await page.evaluate(() => { window.__calls.length = 0; });
