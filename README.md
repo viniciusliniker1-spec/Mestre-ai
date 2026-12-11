@@ -64,7 +64,9 @@ Só no PWA e no GitHub Pages (o artefato do claude.ai não acessa APIs externas)
 - **Servidor:** `GEMINI_API_KEY` (e, se quiser, `GEMINI_MODEL`) no `.env`.
 - O diretor de cena marca a cena como importante (chegada a lugar marcante, revelação, combate decisivo, morte, crítico ou falha crítica nos dados). Só então o app pede a imagem.
 - Limites: no mínimo 6 respostas do mestre entre uma imagem e outra e no máximo 3 por sessão (ajustável no painel Elenco). O botão **🖼 Ilustrar** pede a imagem da cena atual na hora, ignorando os limites.
-- O pedido sempre proíbe nudez e conteúdo sexual. Cena íntima ou sensível vira só o cenário, sem pessoas.
+- Só gera imagem quando há personagem na cena. Cena sem personagens, íntima ou sensível não vira imagem.
+- A aparência dos personagens se mantém: o pedido repete a descrição fixa de cada um, manda o Gemini não mudar rosto, cabelo, pele, idade aparente e roupas, e anexa as imagens anteriores dos mesmos personagens como referência.
+- O pedido sempre proíbe nudez e conteúdo sexual.
 - As imagens ficam salvas com a aventura (no aparelho ou na pasta `data/`). O backup `.json` não leva as imagens.
 - A geração de imagem do Gemini pode ser paga. Confira o preço atual na sua conta.
 

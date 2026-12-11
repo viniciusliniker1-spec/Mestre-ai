@@ -873,9 +873,9 @@ Regras:
 - "state": location, time, weather, ambience (um de: chuva, vento, fogueira, taverna, caverna, floresta, cidade, silencio), hp_delta, coins_delta, inventory_add, inventory_remove, conditions_add, conditions_remove, quests_upsert ({title,status,note}). Só o que mudou nesta cena.
 - "facts_add": no máximo 2 fatos curtos e duradouros que o mestre não pode esquecer.
 - Seja conservador: não invente nada que o texto não diga. Se nada mudou, responda {}.
-- "scene": diga se esta cena merece uma ILUSTRAÇÃO. "important" só é true em momentos marcantes: chegada a um lugar novo e grandioso, revelação ou virada de enredo, combate decisivo, morte, conquista ou perda grande. Conversa, deslocamento, compras e cenas comuns são false. Em "image", uma frase visual curta (lugar, luz, ação) SEM nudez e SEM nada sexual; se a cena for íntima, descreva só o ambiente.
+- "scene": diga se esta cena merece uma ILUSTRAÇÃO. "important" só é true em momentos marcantes: chegada a um lugar novo e grandioso, revelação ou virada de enredo, combate decisivo, morte, conquista ou perda grande. Conversa, deslocamento, compras e cenas comuns são false. Em "characters", os nomes (até 3) dos personagens que APARECERIAM na imagem, incluindo o jogador se estiver na cena. Se não houver personagem na cena, deixe vazio e "important" false. Em "image", uma frase visual curta (ação, lugar, luz) SEM nudez e SEM nada sexual; se a cena for íntima ou sexual, "important" false.
 - REGRA DE IDADE: todo personagem envolvido em cena sexual ou erótica é adulto (18+). Nunca registre idade ou faixa etária que torne um menor parte de cena sexual, e nunca altere para cima a idade de um personagem estabelecido como menor.
-Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"","speech":"","want":"","fear":"","relation_delta":{"afeto":0,"confianca":0},"status":"presente"}],"state":{},"facts_add":[],"scene":{"important":false,"image":""}}`;
+Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"","speech":"","want":"","fear":"","relation_delta":{"afeto":0,"confianca":0},"status":"presente"}],"state":{},"facts_add":[],"scene":{"important":false,"characters":[],"image":""}}`;
 
   function buildDirectorRequest(a, msgs) {
     const cast = ST.relevantCast(a, msgs).map((c) => ({ id: c.id, name: c.name, gender: c.gender, status: c.status, speech: c.speech, look: c.look }));
@@ -927,7 +927,8 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   function cueFrom(patch) {
     const s = patch && typeof patch === 'object' ? patch.scene : null;
     if (!s || typeof s !== 'object') return null;
-    return { important: s.important === true, image: clip(s.image, 300), why: clip(s.why, 120) };
+    const characters = (Array.isArray(s.characters) ? s.characters : []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 3);
+    return { important: s.important === true, image: clip(s.image, 300), why: clip(s.why, 120), characters };
   }
 
   // Termos sexuais ou de nudez: a cena não vira imagem de pessoas (vira só o ambiente, ou nada).
@@ -949,28 +950,46 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     return { go: true, reason: roll ? 'dado ' + roll : (cue && cue.why) || 'cena importante' };
   }
 
-  // Monta o pedido da imagem. Nunca pede nudez nem cena sexual. Em cena sensível, só o cenário.
-  function buildPrompt(adv, cue, narration) {
+  // Quem aparece na imagem: os nomes do diretor (ou, sem eles, o herói e o elenco presente). Sem personagens, não há imagem.
+  function cast(adv, cue) {
+    const hero = adv && adv.character && adv.character.name ? { name: adv.character.name, look: adv.character.description || '' } : null;
+    const all = Object.values((adv && adv.cast) || {}).filter((c) => c.look || c.name);
+    const find = (n) => (hero && norm(hero.name) === norm(n) ? hero : all.find((c) => norm(c.name) === norm(n) || norm(c.name).split(' ')[0] === norm(n).split(' ')[0]));
+    const named = ((cue && cue.characters) || []).map(find).filter(Boolean);
+    const list = named.length ? named : [hero, ...all.filter((c) => c.status === 'presente')].filter(Boolean);
+    return list.filter((c, i, arr) => arr.findIndex((x) => norm(x.name) === norm(c.name)) === i).slice(0, 3);
+  }
+
+  // Monta o pedido da imagem. Nunca pede nudez nem cena sexual. Cena sensível ou sem personagens: não gera (skip).
+  // refs = quantas imagens de referência seguem anexas, para manter a aparência dos personagens.
+  function buildPrompt(adv, cue, narration, refs = 0) {
     const st = (adv && adv.state) || {};
     const where = [st.location, st.time, st.weather].filter(Boolean).join(', ');
     const scene = clip(cue && cue.image, 300) || clip(narration, 300);
-    const envOnly = sensitive(scene) || sensitive(narration);
-    const present = envOnly ? [] : Object.values((adv && adv.cast) || {}).filter((c) => c.status === 'presente' && c.look).slice(0, 3);
-    const hero = adv && adv.character && adv.character.description ? clip(adv.character.description, 160) : '';
-    const people = envOnly ? 'Sem pessoas na imagem: só o ambiente, a luz e a atmosfera.' :
-      ['Personagens (mantenha o mesmo visual):', hero ? `- ${adv.character.name || 'Herói'}: ${hero}` : '', ...present.map((c) => `- ${c.name}: ${clip(c.look, 120)}`)].filter(Boolean).join('\n');
+    const people = cast(adv, cue);
+    if (sensitive(scene) || sensitive(narration)) return { skip: 'sensível', prompt: '', names: [] };
+    if (!people.length) return { skip: 'sem personagens', prompt: '', names: [] };
+    const canon = people.map((c) => `- ${c.name}: ${clip(c.look, 200) || 'aparência livre, mas sempre a mesma'}`).join('\n');
     const prompt = [
       `Ilustração de uma cena de RPG de fantasia. Gênero: ${(adv && adv.genre) || 'fantasia'}.`,
       where ? `Lugar e momento: ${where}.` : '',
       `Cena: ${scene}`,
-      people,
+      'PERSONAGENS NA CENA (aparência fixa, igual em todas as imagens desta aventura):',
+      canon,
+      'CONSISTÊNCIA: cada personagem precisa ter SEMPRE o mesmo rosto, formato de rosto, cor e corte de cabelo, cor de pele, idade aparente, altura relativa, roupas e acessórios. Não troque a aparência de ninguém e não invente traços novos.' + (refs ? ` As ${refs} imagem(ns) de referência anexa(s) mostram esses personagens já desenhados: copie fielmente rosto, cabelo, roupas e o estilo de arte delas.` : ' Escolha um visual coerente com as descrições e mantenha-o.'),
       'Estilo: pintura digital cinematográfica, luz dramática, cores ricas, composição em paisagem 16:9.',
       'Regras: sem texto, sem letras, sem legendas, sem marca d\'água. Sem nudez e sem conteúdo sexual ou erótico. Sem violência gráfica explícita.',
     ].filter(Boolean).join('\n');
-    return { prompt, envOnly };
+    return { prompt, names: people.map((c) => c.name) };
   }
 
-  const api = { DEFAULTS, cueFrom, sensitive, decide, buildPrompt };
+  // Imagens anteriores com os mesmos personagens, para servir de referência (as mais recentes primeiro).
+  function refsFor(msgs, names, max = 2) {
+    const want = new Set((names || []).map(norm));
+    return [...(msgs || [])].reverse().filter((m) => m.img && (m.imgChars || []).some((n) => want.has(norm(n)))).slice(0, max).map((m) => m.img);
+  }
+
+  const api = { DEFAULTS, cueFrom, sensitive, decide, buildPrompt, refsFor };
   MI.images = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1297,13 +1316,14 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       if (st.image) {
         P.images = {
           available: () => true,
-          async generate(prompt) {
-            const r = await fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt }) });
+          async generate(prompt, refs = []) {
+            const r = await fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, refs }) });
             if (r.status === 401) { location.href = '/login'; throw new Error('sessão expirada'); }
             if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Não consegui gerar a imagem.');
             return r.blob();
           },
           async save(adv, id, blob) { const r = await fetch(`${A}/${adv}/images/${id}`, { method: 'PUT', headers: { 'content-type': blob.type || 'image/png' }, body: blob }); if (!r.ok) throw new Error('Não consegui guardar a imagem.'); },
+          blob: async (adv, id) => { const r = await fetch(`${A}/${adv}/images/${id}`); return r.ok ? r.blob() : null; },
           url: async (adv, id) => `${A}/${adv}/images/${id}`,
         };
       }
@@ -1431,13 +1451,13 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   const b64blob = (b64, type) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || 'image/png' }); };
   P.images = {
     available: () => !!(load().gemini && load().gemini.key),
-    async generate(prompt) {
+    async generate(prompt, refs = []) {
       const g = load().gemini || {};
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(g.model || GEMINI)}:generateContent`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': g.key },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+          body: JSON.stringify({ contents: [{ parts: [...refs.map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
         });
       } catch { throw new Error('Sem conexão com o Gemini.'); }
       if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'O Gemini recusou a chave ou o modelo. Confira em Conectar IA.' : r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}`);
@@ -1448,6 +1468,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       return b64blob(d.data, d.mimeType || d.mime_type);
     },
     save: (adv, id, blob) => run(['imgs'], 'readwrite', (s) => req(s.put({ adv, id, blob }))),
+    blob: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob) || null),
     url: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob ? URL.createObjectURL(x.blob) : null)),
   };
 
@@ -1702,6 +1723,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   }
 
   /* ---------- Imagens das cenas importantes (Gemini) ---------- */
+  const b64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
   const imagesOn = () => !!(P.images && P.images.available());
   S.imgCount = 0;
   function attachImg(node, m) {
@@ -1718,13 +1740,18 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     if (!target) return false;
     const d = IM.decide({ cue, msgs, manual, doneThisSession: S.imgCount, gap: pref('imgGap', IM.DEFAULTS.gap), cap: pref('imgCap', IM.DEFAULTS.cap) });
     if (!d.go) return false;
-    const { prompt } = IM.buildPrompt(a, cue, T.plain(target.text));
+    const text = T.plain(target.text), first = IM.buildPrompt(a, cue, text, 0);
+    if (first.skip) { if (manual) toast(first.skip === 'sensível' ? 'Esta cena é íntima. Não ilustro.' : 'Esta cena não tem personagens para ilustrar.'); return false; }
     const wait = el('div', 'imgwait', '🖼 Pintando a cena…'); const col = $('#colx'); if (col && S.cur && S.cur.id === a.id) { col.append(wait); scroll(); }
     try {
+      // imagens anteriores dos mesmos personagens seguem como referência, para manter o visual
+      const refs = [];
+      for (const rid of IM.refsFor(msgs, first.names)) { try { const bl = await P.images.blob(a.id, rid); if (bl) refs.push({ mime: bl.type || 'image/png', data: await b64(bl) }); } catch {} }
+      const { prompt } = IM.buildPrompt(a, cue, text, refs.length);
       const id = 'img' + Date.now().toString(36);
-      await P.images.save(a.id, id, await P.images.generate(prompt));
+      await P.images.save(a.id, id, await P.images.generate(prompt, refs));
       S.imgCount++;
-      target.img = id; target.imgCaption = (cue && cue.image) || ''; 
+      target.img = id; target.imgCaption = (cue && cue.image) || ''; target.imgChars = first.names;
       await P.store.addMany(a.id, [target]);
       if (S.cur && S.cur.id === a.id) attachImg(document.querySelector(`#colx .msg[data-i="${target.i}"]`), target);
       return true;

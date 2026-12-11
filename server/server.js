@@ -114,7 +114,7 @@ async function* mockStream(messages, task) {
   const content = messages[messages.length - 1]?.content || '';
   let text;
   if (task === 'summary') text = JSON.stringify({ summary: 'Situação: teste. Relações: nenhuma. Pendências: nenhuma.', recap: 'Anteriormente, na névoa...' });
-  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' }, scene: { important: true, image: 'Uma taverna escura sob chuva fina, lareira acesa' } });
+  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' }, scene: { important: true, characters: ['Ana', 'Lumi'], image: 'Ana e Lumi frente a frente numa taverna escura sob chuva fina' } });
   else if (task === 'inspiration') text = JSON.stringify({ ideas: ['Pergunto o nome dela', 'Examino a faca na mesa', 'Peço uma bebida'] });
   else if (task === 'complete') text = JSON.stringify({ description: 'Ana é alta, de olhar firme e passos silenciosos.', inventory: [{ name: 'Adaga', qty: 1 }, { name: 'Corda', qty: 2 }], hp: 12 });
   else {
@@ -232,10 +232,11 @@ async function handleImage(req, res) {
   if (!GEMINI_KEY) return json(res, 503, { error: 'Gemini não configurado no .env.' });
   const b = await readBody(req);
   const prompt = String(b.prompt || '').slice(0, 4000);
+  const refs = (Array.isArray(b.refs) ? b.refs : []).slice(0, 3).filter((x) => x && /^image\/(png|jpeg|webp)$/.test(x.mime) && typeof x.data === 'string').map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } }));
   if (!prompt) return json(res, 400, { error: 'Pedido de imagem vazio.' });
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+    body: JSON.stringify({ contents: [{ parts: [...refs, { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
   });
   if (!r.ok) { console.error('Gemini', r.status, (await r.text()).slice(0, 200)); return json(res, 502, { error: r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}` }); }
   const j = await r.json().catch(() => ({}));

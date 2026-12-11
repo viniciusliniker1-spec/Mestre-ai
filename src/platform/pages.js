@@ -113,13 +113,13 @@
   const b64blob = (b64, type) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || 'image/png' }); };
   P.images = {
     available: () => !!(load().gemini && load().gemini.key),
-    async generate(prompt) {
+    async generate(prompt, refs = []) {
       const g = load().gemini || {};
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(g.model || GEMINI)}:generateContent`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': g.key },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+          body: JSON.stringify({ contents: [{ parts: [...refs.map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
         });
       } catch { throw new Error('Sem conexão com o Gemini.'); }
       if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'O Gemini recusou a chave ou o modelo. Confira em Conectar IA.' : r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}`);
@@ -130,6 +130,7 @@
       return b64blob(d.data, d.mimeType || d.mime_type);
     },
     save: (adv, id, blob) => run(['imgs'], 'readwrite', (s) => req(s.put({ adv, id, blob }))),
+    blob: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob) || null),
     url: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob ? URL.createObjectURL(x.blob) : null)),
   };
 

@@ -48,6 +48,7 @@
   }
 
   /* ---------- Imagens das cenas importantes (Gemini) ---------- */
+  const b64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
   const imagesOn = () => !!(P.images && P.images.available());
   S.imgCount = 0;
   function attachImg(node, m) {
@@ -64,13 +65,18 @@
     if (!target) return false;
     const d = IM.decide({ cue, msgs, manual, doneThisSession: S.imgCount, gap: pref('imgGap', IM.DEFAULTS.gap), cap: pref('imgCap', IM.DEFAULTS.cap) });
     if (!d.go) return false;
-    const { prompt } = IM.buildPrompt(a, cue, T.plain(target.text));
+    const text = T.plain(target.text), first = IM.buildPrompt(a, cue, text, 0);
+    if (first.skip) { if (manual) toast(first.skip === 'sensível' ? 'Esta cena é íntima. Não ilustro.' : 'Esta cena não tem personagens para ilustrar.'); return false; }
     const wait = el('div', 'imgwait', '🖼 Pintando a cena…'); const col = $('#colx'); if (col && S.cur && S.cur.id === a.id) { col.append(wait); scroll(); }
     try {
+      // imagens anteriores dos mesmos personagens seguem como referência, para manter o visual
+      const refs = [];
+      for (const rid of IM.refsFor(msgs, first.names)) { try { const bl = await P.images.blob(a.id, rid); if (bl) refs.push({ mime: bl.type || 'image/png', data: await b64(bl) }); } catch {} }
+      const { prompt } = IM.buildPrompt(a, cue, text, refs.length);
       const id = 'img' + Date.now().toString(36);
-      await P.images.save(a.id, id, await P.images.generate(prompt));
+      await P.images.save(a.id, id, await P.images.generate(prompt, refs));
       S.imgCount++;
-      target.img = id; target.imgCaption = (cue && cue.image) || ''; 
+      target.img = id; target.imgCaption = (cue && cue.image) || ''; target.imgChars = first.names;
       await P.store.addMany(a.id, [target]);
       if (S.cur && S.cur.id === a.id) attachImg(document.querySelector(`#colx .msg[data-i="${target.i}"]`), target);
       return true;

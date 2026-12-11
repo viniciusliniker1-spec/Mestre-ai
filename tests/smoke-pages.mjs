@@ -78,13 +78,13 @@ try {
   if (!stored.includes('sk-ant-teste-local')) throw new Error('conexão não ficou guardada');
   console.log('pages: imagens das cenas (Gemini)');
   const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-  const prompts = [];
+  const prompts = [], gparts = [];
   await page.route(/generativelanguage\.googleapis\.com/, async (route) => {
-    prompts.push(JSON.parse(route.request().postData()).contents[0].parts[0].text);
+    const parts = JSON.parse(route.request().postData()).contents[0].parts; gparts.push(parts); prompts.push(parts.at(-1).text);
     await route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG } }] } }] }) });
   });
   const open1 = page.locator('.item', { hasText: 'Teste de Fumaça' });
-  await page.locator('.item').first().click();
+  await open1.first().click();
   assert(await page.isHidden('#imgBtn'), 'sem chave do Gemini o botão fica escondido');
   await page.click('#connBtn');
   await page.fill('#connDlg input[type=password] >> nth=1', 'gemini-teste-local');
@@ -100,8 +100,10 @@ try {
   await page.click('.tab[data-m=say]'); await page.fill('#inp', 'Olho ao redor.'); await page.press('#inp', 'Enter');
   await page.waitForFunction((n) => document.querySelectorAll('.sceneimg').length > n, n1, { timeout: 15000 });
   console.log('  ✓ cena importante marcada pelo diretor ganha imagem sozinha');
-  if (prompts.some((t) => !/Sem nudez e sem conteúdo sexual/.test(t))) throw new Error('pedido sem a regra de segurança');
-  await page.reload(); await page.locator('.item').first().click(); await page.waitForSelector('.sceneimg img');
+  if (prompts.some((t) => !/Sem nudez e sem conteúdo sexual/.test(t) || !/SEMPRE o mesmo rosto/.test(t))) throw new Error('pedido sem a regra de segurança ou de consistência');
+  if (!gparts.slice(1).some((p) => p.length > 1 && p[0].inlineData)) throw new Error('a segunda imagem não levou a anterior como referência: ' + JSON.stringify(gparts.map((p) => p.length)) + ' ' + prompts.map((t) => (t.match(/- [^:\n]+:/g) || []).join(',')).join(' | '));
+  console.log('  ✓ pedido com regra de aparência fixa e imagem anterior como referência');
+  await page.reload(); await page.locator('.item', { hasText: 'Teste de Fumaça' }).first().click(); await page.waitForSelector('.sceneimg img');
   console.log('  ✓ imagens ficam salvas com a aventura (' + await page.locator('.sceneimg').count() + ')');
   // teto da sessão
   await page.evaluate(() => { localStorage.setItem('mestre-ia:imgCap', '0'); });

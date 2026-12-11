@@ -418,13 +418,24 @@ test('imagens: só cenas importantes, com intervalo e teto', () => {
   assert.equal(IMG.cueFrom({ scene: { important: 'sim' } }).important, false);          // só true de verdade
   assert.equal(IMG.cueFrom({}), null);
 });
-test('imagens: o pedido nunca inclui nudez e cena sensível vira só cenário', () => {
-  const adv = { genre: 'Fantasia', state: { location: 'Estalagem', time: 'noite', weather: '' }, character: { name: 'Adam', description: 'jovem loiro' }, cast: { i: { name: 'Isabela', status: 'presente', look: 'cabelo escuro' } } };
-  const ok = IMG.buildPrompt(adv, { image: 'Adam e Isabela diante da ponte em chamas' }, '');
-  assert.match(ok.prompt, /Isabela: cabelo escuro/); assert.match(ok.prompt, /Sem nudez e sem conteúdo sexual/); assert.equal(ok.envOnly, false);
-  for (const txt of ['banho na tina, os dois sem roupa', 'cena de sexo', 'ela está nua', 'um beijo apaixonado']) {
-    const r = IMG.buildPrompt(adv, { image: txt }, '');
-    assert.equal(r.envOnly, true, txt); assert.match(r.prompt, /Sem pessoas na imagem/); assert.doesNotMatch(r.prompt, /Isabela: cabelo/);
-  }
+test('imagens: só com personagens, aparência fixa, referências e sem cena sensível', () => {
+  const adv = { genre: 'Fantasia', state: { location: 'Estalagem', time: 'noite', weather: '' }, character: { name: 'Adam', description: 'jovem loiro de olhos claros' }, cast: { i: { name: 'Isabela', status: 'presente', look: 'cabelo escuro e cacheado' } } };
+  const ok = IMG.buildPrompt(adv, { image: 'Adam e Isabela diante da ponte em chamas', characters: ['Adam', 'Isabela'] }, '');
+  assert.deepEqual(ok.names, ['Adam', 'Isabela']);
+  assert.match(ok.prompt, /Adam: jovem loiro de olhos claros/); assert.match(ok.prompt, /Isabela: cabelo escuro e cacheado/);
+  assert.match(ok.prompt, /SEMPRE o mesmo rosto/); assert.match(ok.prompt, /Sem nudez e sem conteúdo sexual/);
+  assert.doesNotMatch(ok.prompt, /imagem\(ns\) de referência/);
+  assert.match(IMG.buildPrompt(adv, { image: 'cena', characters: ['Adam'] }, '', 2).prompt, /2 imagem\(ns\) de referência anexa/);
+  // sem nomes do diretor: herói e elenco presente
+  assert.deepEqual(IMG.buildPrompt(adv, { image: 'cena' }, '').names, ['Adam', 'Isabela']);
+  // sem personagens, não há imagem (nem só de cenário)
+  assert.equal(IMG.buildPrompt({ ...adv, character: {}, cast: {} }, { image: 'uma ponte ao amanhecer' }, '').skip, 'sem personagens');
+  // cena íntima: não gera
+  for (const txt of ['banho na tina, os dois sem roupa', 'cena de sexo', 'ela está nua', 'um beijo apaixonado']) assert.equal(IMG.buildPrompt(adv, { image: txt, characters: ['Adam'] }, '').skip, 'sensível', txt);
   assert.equal(IMG.sensitive('Ele destinava a espada à guerra'), false);                // "tina" dentro de outra palavra não conta
+  // referências: imagens anteriores com os mesmos personagens, as mais recentes primeiro
+  const msgs = [{ img: 'a', imgChars: ['Adam'] }, { img: 'b', imgChars: ['Lumi'] }, { img: 'c', imgChars: ['adam', 'Isabela'] }, { img: 'd', imgChars: ['Adam'] }];
+  assert.deepEqual(IMG.refsFor(msgs, ['Adam']), ['d', 'c']);
+  assert.deepEqual(IMG.refsFor(msgs, ['Lumi']), ['b']);
+  assert.deepEqual(IMG.refsFor(msgs, ['Zé']), []);
 });
