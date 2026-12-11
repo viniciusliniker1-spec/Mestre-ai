@@ -60,6 +60,10 @@ try {
   console.log('pages: sem IA conectada');
   await page.waitForFunction(() => /Nenhuma IA conectada/.test(document.querySelector('#status').textContent));
   await page.click('#connBtn');
+  await page.selectOption('#connDlg select', 'gemini');
+  assert.match(await page.inputValue('#connDlg label:has-text("Endereço da API") input'), /generativelanguage\.googleapis\.com\/v1beta\/openai/);
+  assert.match(await page.inputValue('#connDlg label:has-text("Modelo do narrador") input'), /gemini/);
+  await page.selectOption('#connDlg select', 'anthropic');
   await page.fill('#connDlg input[type=password]', 'sk-ant-teste-local');
   await page.click('#connDlg .btn:not(.ghost)');
   await page.waitForFunction(() => /Claude/.test(document.querySelector('#status').textContent));

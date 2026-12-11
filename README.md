@@ -68,6 +68,7 @@ Só no PWA e no GitHub Pages (o artefato do claude.ai não acessa APIs externas)
 - A aparência dos personagens se mantém: o pedido repete a descrição fixa de cada um, manda o Gemini não mudar rosto, cabelo, pele, idade aparente e roupas, e anexa as imagens anteriores dos mesmos personagens como referência.
 - O pedido sempre proíbe nudez e conteúdo sexual.
 - As imagens ficam salvas com a aventura (no aparelho ou na pasta `data/`). O backup `.json` não leva as imagens.
+- Se o narrador também for o Gemini (serviço **Gemini (Google)** em Conectar IA), a mesma chave serve para as imagens. No servidor, use o `.env` como na "Opção 2b" do `.env.example`.
 - A geração de imagem do Gemini pode ser paga. Confira o preço atual na sua conta.
 
 ## Instalar como app

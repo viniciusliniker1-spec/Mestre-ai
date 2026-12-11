@@ -1386,6 +1386,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   const KEY = 'mi-conn';
   const PRESETS = {
     anthropic: { label: 'Claude (Anthropic)', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', quick: 'claude-haiku-5-5' },
+    gemini: { label: 'Gemini (Google)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', quick: 'gemini-2.5-flash-lite' },
     openrouter: { label: 'OpenRouter (vários modelos)', base: 'https://openrouter.ai/api/v1', model: '', quick: '' },
     openai: { label: 'Outra API compatível com OpenAI', base: 'https://api.openai.com/v1', model: '', quick: '' },
   };
@@ -1453,9 +1454,11 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   const GEMINI = 'gemini-2.5-flash-image';
   const b64blob = (b64, type) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || 'image/png' }); };
   P.images = {
-    available: () => !!(load().gemini && load().gemini.key),
+    // com o narrador no Gemini, a mesma chave serve para as imagens
+    key: () => { const c = load(); return (c.gemini && c.gemini.key) || (c.provider === 'gemini' ? c.key : '') || ''; },
+    available: () => !!P.images.key(),
     async generate(prompt, refs = []) {
-      const g = load().gemini || {};
+      const g = { ...(load().gemini || {}), key: P.images.key() };
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(g.model || GEMINI)}:generateContent`, {
@@ -1489,7 +1492,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     pv.value = c.provider; key.value = c.key || ''; base.value = c.base; model.value = c.model || ''; quick.value = c.quick || '';
     pv.onchange = () => { const p = PRESETS[pv.value]; base.value = p.base; model.value = p.model; quick.value = p.quick; };
     const gh = document.createElement('h4'); gh.textContent = 'Imagens das cenas (opcional)'; d.append(gh);
-    const gi = document.createElement('p'); gi.className = 'hint'; gi.textContent = 'Chave da API do Gemini. As imagens só saem em cenas importantes, com limite por sessão.'; d.append(gi);
+    const gi = document.createElement('p'); gi.className = 'hint'; gi.textContent = 'Chave da API do Gemini. As imagens só saem em cenas importantes, com limite por sessão. Se o narrador for o Gemini, a mesma chave já vale para as imagens.'; d.append(gi);
     const gk = mk('Chave do Gemini', 'input', 'password'), gm = mk('Modelo de imagem');
     const gcur = c.gemini || {}; gk.value = gcur.key || ''; gm.value = gcur.model || GEMINI; gk.autocomplete = 'off';
     const err = document.createElement('div'); err.className = 'err'; d.append(err);
@@ -1499,8 +1502,8 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     ok.onclick = () => {
       const narr = key.value.trim() || model.value.trim();   // o narrador é opcional se só quiser as imagens agora
       if (narr && !(key.value.trim() && model.value.trim())) { err.textContent = 'Para o narrador, preencha a chave e o modelo (ex.: ' + (PRESETS[pv.value].model || 'o nome do modelo no seu serviço') + ').'; return; }
-      if (!narr && !gk.value.trim()) { err.textContent = 'Preencha a chave do narrador ou a do Gemini.'; return; }
-      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
+      if (!narr && !gk.value.trim() && pv.value !== 'gemini') { err.textContent = 'Preencha a chave do narrador ou a do Gemini.'; return; }
+      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() && pv.value !== 'gemini' ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
       d.close(); paintStatus();
     };
     act.append(no, ok); d.append(act); d.onclose = () => d.remove();
