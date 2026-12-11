@@ -70,6 +70,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/fonts|ERR_FAILED|ERR_INTERNET/.test(m.text()) && errors.push(m.text()));
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  page.on('response', (r) => { if (r.status() === 404) errors.push('404 ' + r.url()); });
   const sizes = [];
   page.on('request', (r) => { if (r.url().endsWith('/api/llm/stream')) sizes.push(Buffer.byteLength(r.postData() || '')); });
   await page.goto(base);

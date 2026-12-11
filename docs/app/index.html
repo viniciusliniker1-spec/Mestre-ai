@@ -1693,6 +1693,8 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   let toastT;
   function toast(t) { const n = $('#toast'); if (!n) return; n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { n.hidden = true; }, 2600); }
   const save = (patch) => P.store.patch(S.cur.id, patch);
+  const gone = new Set();   // aventuras apagadas: tarefas em segundo plano não gravam mais nelas
+  const alive = (a) => !gone.has(a.id);
 
   /* ---------- Memória: resumo reescrito + "Anteriormente" ---------- */
   async function maybeSummarize(a, msgs) {
@@ -1704,6 +1706,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       a.summary = r.summary; a.summarizedUpTo = req.upTo;
       const patch = { summary: a.summary, summarizedUpTo: req.upTo };
       if (r.recap) { a.recap = r.recap; a.recapAt = msgs.length; patch.recap = a.recap; patch.recapAt = a.recapAt; }
+      if (!alive(a)) return;
       await P.store.patch(a.id, patch);
     } catch (e) { /* o resumo é opcional: tenta de novo na próxima jogada */ }
   }
@@ -1716,6 +1719,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       const r = ST.applyDirector(a, PR.extractJson(JSON.stringify(patch)) || patch, msgs.length - 1);
       Object.assign(a, r);
       if (S.cur && S.cur.id === a.id) { Object.assign(S.cur, r); renderPanel(); renderScene(); }
+      if (!alive(a)) return null;
       await P.store.patch(a.id, { cast: r.cast, castArchive: r.castArchive, state: r.state, facts: r.facts });
       return IM.cueFrom(PR.extractJson(JSON.stringify(patch)) || patch);
     } catch (e) { /* o jogo segue sem atualizar a ficha */ }
@@ -1751,6 +1755,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       const id = 'img' + Date.now().toString(36);
       await P.images.save(a.id, id, await P.images.generate(prompt, refs));
       S.imgCount++;
+      if (!alive(a)) return false;
       target.img = id; target.imgCaption = (cue && cue.image) || ''; target.imgChars = first.names;
       await P.store.addMany(a.id, [target]);
       if (S.cur && S.cur.id === a.id) attachImg(document.querySelector(`#colx .msg[data-i="${target.i}"]`), target);
@@ -1887,7 +1892,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     let t;
     btn.onclick = async () => {
       if (btn.dataset.armed) {
-        clearTimeout(t); await P.store.remove(S.cur.id); S.cur = null; S.msgs = []; await refreshList(); showEmpty(); return;
+        clearTimeout(t); gone.add(S.cur.id); await P.store.remove(S.cur.id); S.cur = null; S.msgs = []; await refreshList(); showEmpty(); return;
       }
       btn.dataset.armed = '1'; btn.textContent = 'Confirmar?';
       t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Apagar'; }, 3000);
