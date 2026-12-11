@@ -21,6 +21,8 @@ const VOICES = {
 // Vozes por personagem: ELEVEN_CAST_VOICES="isabela=<voice_id>,ana=<voice_id>" (nome sem acento e em minúsculas)
 const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const CAST_VOICES = Object.fromEntries((process.env.ELEVEN_CAST_VOICES ?? 'isabela=n2a9VtkZLl8j1FSXHsL7,bela=n2a9VtkZLl8j1FSXHsL7').split(',').map((p) => p.split('=').map((x) => x.trim())).filter(([k, v]) => k && /^[A-Za-z0-9]{10,40}$/.test(v || '')).map(([k, v]) => [normName(k), v]));
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-image';
 const PROVIDER = (process.env.PROVIDER || (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : 'mock')).toLowerCase();
 const MODEL = process.env.MODEL || (PROVIDER === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o');
 const QUICK_MODEL = process.env.QUICK_MODEL || MODEL;
@@ -112,7 +114,7 @@ async function* mockStream(messages, task) {
   const content = messages[messages.length - 1]?.content || '';
   let text;
   if (task === 'summary') text = JSON.stringify({ summary: 'Situação: teste. Relações: nenhuma. Pendências: nenhuma.', recap: 'Anteriormente, na névoa...' });
-  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' } });
+  else if (task === 'director') text = JSON.stringify({ cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' }, scene: { important: true, image: 'Uma taverna escura sob chuva fina, lareira acesa' } });
   else if (task === 'inspiration') text = JSON.stringify({ ideas: ['Pergunto o nome dela', 'Examino a faca na mesa', 'Peço uma bebida'] });
   else if (task === 'complete') text = JSON.stringify({ description: 'Ana é alta, de olhar firme e passos silenciosos.', inventory: [{ name: 'Adaga', qty: 1 }, { name: 'Corda', qty: 2 }], hp: 12 });
   else {
@@ -225,6 +227,46 @@ async function handleLLM(req, res) {
   res.end();
 }
 
+// ---------- Imagens das cenas (Gemini) ----------
+async function handleImage(req, res) {
+  if (!GEMINI_KEY) return json(res, 503, { error: 'Gemini não configurado no .env.' });
+  const b = await readBody(req);
+  const prompt = String(b.prompt || '').slice(0, 4000);
+  if (!prompt) return json(res, 400, { error: 'Pedido de imagem vazio.' });
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+  });
+  if (!r.ok) { console.error('Gemini', r.status, (await r.text()).slice(0, 200)); return json(res, 502, { error: r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}` }); }
+  const j = await r.json().catch(() => ({}));
+  const part = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).find((x) => x.inlineData || x.inline_data);
+  const d = part && (part.inlineData || part.inline_data);
+  if (!d || !d.data) return json(res, 502, { error: 'O Gemini não gerou imagem para esta cena.' });
+  res.writeHead(200, { 'content-type': d.mimeType || d.mime_type || 'image/png' }); res.end(Buffer.from(d.data, 'base64'));
+}
+const readRaw = (req, limit = 12e6) => new Promise((ok, no) => {
+  const chunks = []; let n = 0;
+  req.on('data', (c) => { n += c.length; if (n > limit) { req.destroy(); no(new Error('imagem grande demais')); } else chunks.push(c); });
+  req.on('end', () => ok(Buffer.concat(chunks)));
+});
+async function handleImageStore(req, res, m) {
+  const [, advId, imgId] = m;
+  if (!getAdv(advId)) return json(res, 404, { error: 'Aventura não encontrada.' });
+  const dir = path.join(dirOf(advId), 'images'), file = path.join(dir, imgId);
+  if (req.method === 'PUT') {
+    fs.mkdirSync(dir, { recursive: true });
+    const type = /^image\/(png|jpeg|webp)$/.test(req.headers['content-type'] || '') ? req.headers['content-type'] : 'image/png';
+    fs.writeFileSync(file, await readRaw(req)); fs.writeFileSync(file + '.type', type);
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === 'GET') {
+    if (!fs.existsSync(file)) return json(res, 404, { error: 'Imagem não encontrada.' });
+    res.writeHead(200, { 'content-type': fs.existsSync(file + '.type') ? fs.readFileSync(file + '.type', 'utf8') : 'image/png', 'cache-control': 'private, max-age=31536000, immutable' });
+    return fs.createReadStream(file).pipe(res);
+  }
+  return json(res, 405, { error: 'Método não permitido.' });
+}
+
 async function handleStore(req, res, p) {
   let m;
   if ((m = p.match(/^\/api\/store\/adventures$/))) {
@@ -242,6 +284,7 @@ async function handleStore(req, res, p) {
     if (req.method === 'PATCH') { const { patch } = await readBody(req); writeJson(path.join(dirOf(m[1]), 'adv.json'), { ...a, ...patch, id: a.id }); return json(res, 200, { ok: true }); }
     if (req.method === 'DELETE') { fs.rmSync(dirOf(m[1]), { recursive: true, force: true }); return json(res, 200, { ok: true }); }
   }
+  if ((m = p.match(/^\/api\/store\/adventures\/([\w-]+)\/images\/([\w-]+)$/))) return handleImageStore(req, res, m);
   if ((m = p.match(/^\/api\/store\/adventures\/([\w-]+)\/messages$/))) {
     if (!getAdv(m[1])) return json(res, 404, { error: 'Aventura não encontrada.' });
     if (req.method === 'GET') return json(res, 200, getMsgs(m[1]));
@@ -329,9 +372,10 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(302, { location: '/login' }); return res.end();
       }
     }
-    if (p === '/api/status') return json(res, 200, { provider: PROVIDER, model: PROVIDER === 'mock' ? null : MODEL, tts: !!(ELEVEN_KEY && VOICES.narrator), voices: Object.keys(VOICES).filter((k) => VOICES[k]), auth: !!PASSWORD });
+    if (p === '/api/status') return json(res, 200, { provider: PROVIDER, model: PROVIDER === 'mock' ? null : MODEL, tts: !!(ELEVEN_KEY && VOICES.narrator), voices: Object.keys(VOICES).filter((k) => VOICES[k]), auth: !!PASSWORD, image: !!GEMINI_KEY });
     if (p === '/api/backup') return await handleBackup(req, res);
     if (p === '/api/llm/json' && req.method === 'POST') return await handleLLMJson(req, res);
+    if (p === '/api/image' && req.method === 'POST') return await handleImage(req, res);
     if (p === '/api/tts' && req.method === 'POST') return await handleTTS(req, res);
     if (p === '/api/llm/stream' && req.method === 'POST') return await handleLLM(req, res);
     if (p.startsWith('/api/store/')) return await handleStore(req, res, p);

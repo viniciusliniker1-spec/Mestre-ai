@@ -211,3 +211,8 @@ main{min-width:0}
 body.cinema{overflow:hidden}
 @media (max-width:760px){#cineBtn{font-size:0;padding:6px 12px}#cineBtn::before{content:"🎬";font-size:16px}#soundBtn{font-size:0;padding:6px 12px}#soundBtn::before{content:"🎧";font-size:16px}}
 .note{font-size:12px;color:var(--muted,#97a0aa);padding:4px 2px}
+
+.sceneimg{margin:12px 0 2px}
+.sceneimg img{display:block;width:100%;max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.sceneimg figcaption{margin-top:6px;font-size:12px;color:var(--muted)}
+.imgwait{margin:8px 0;font-size:13px;color:var(--muted)}

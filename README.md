@@ -56,6 +56,18 @@ Limites: sem voz da ElevenLabs (usa a voz do navegador), sem senha de acesso e c
 Para levar as aventuras de um aparelho para outro, use Exportar backup e Importar.
 Depois de mudar o código, rode `npm run build` e faça commit da pasta `docs/`.
 
+## Imagens das cenas (Gemini)
+
+Só no PWA e no GitHub Pages (o artefato do claude.ai não acessa APIs externas).
+
+- **Pages:** em **Conectar IA**, preencha "Chave do Gemini". A chave fica só no aparelho.
+- **Servidor:** `GEMINI_API_KEY` (e, se quiser, `GEMINI_MODEL`) no `.env`.
+- O diretor de cena marca a cena como importante (chegada a lugar marcante, revelação, combate decisivo, morte, crítico ou falha crítica nos dados). Só então o app pede a imagem.
+- Limites: no mínimo 6 respostas do mestre entre uma imagem e outra e no máximo 3 por sessão (ajustável no painel Elenco). O botão **🖼 Ilustrar** pede a imagem da cena atual na hora, ignorando os limites.
+- O pedido sempre proíbe nudez e conteúdo sexual. Cena íntima ou sensível vira só o cenário, sem pessoas.
+- As imagens ficam salvas com a aventura (no aparelho ou na pasta `data/`). O backup `.json` não leva as imagens.
+- A geração de imagem do Gemini pode ser paga. Confira o preço atual na sua conta.
+
 ## Instalar como app
 
 Chrome/Edge: botão **Instalar app** na barra lateral. iPhone: Compartilhar > Adicionar à Tela de Início.

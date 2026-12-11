@@ -7,8 +7,13 @@
   const DB = 'mestre-ia';
   let dbp = null;
   const open = () => (dbp = dbp || new Promise((ok, no) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('adv', { keyPath: 'id' }); d.createObjectStore('msgs', { keyPath: ['adv', 'i'] }).createIndex('adv', 'adv'); };
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('adv')) d.createObjectStore('adv', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('msgs')) d.createObjectStore('msgs', { keyPath: ['adv', 'i'] }).createIndex('adv', 'adv');
+      if (!d.objectStoreNames.contains('imgs')) d.createObjectStore('imgs', { keyPath: ['adv', 'id'] }).createIndex('adv', 'adv');
+    };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
   const run = async (stores, mode, fn) => {
@@ -29,7 +34,11 @@
     add: (id, m) => store.addMany(id, [m]),
     addMany: (id, list) => run(['msgs'], 'readwrite', async (s) => { for (const m of list) await req(s.put({ ...m, adv: id })); }),
     trim: (id, keep) => run(['msgs'], 'readwrite', async (s) => { for (const m of await req(s.index('adv').getAll(id))) if (m.i >= keep) await req(s.delete([id, m.i])); }),
-    remove: (id) => run(['adv', 'msgs'], 'readwrite', async (a, s) => { await req(a.delete(id)); for (const m of await req(s.index('adv').getAll(id))) await req(s.delete([id, m.i])); }),
+    remove: (id) => run(['adv', 'msgs', 'imgs'], 'readwrite', async (a, s, g) => {
+      await req(a.delete(id));
+      for (const m of await req(s.index('adv').getAll(id))) await req(s.delete([id, m.i]));
+      for (const x of await req(g.index('adv').getAll(id))) await req(g.delete([id, x.id]));
+    }),
   };
 
   /* ---------- Conexão com a IA (fica só neste aparelho) ---------- */
@@ -99,6 +108,31 @@
   P.store = store;
   P.name = 'pages';
 
+  /* ---------- Imagens das cenas: Gemini direto do navegador ---------- */
+  const GEMINI = 'gemini-2.5-flash-image';
+  const b64blob = (b64, type) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || 'image/png' }); };
+  P.images = {
+    available: () => !!(load().gemini && load().gemini.key),
+    async generate(prompt) {
+      const g = load().gemini || {};
+      let r;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(g.model || GEMINI)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': g.key },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+        });
+      } catch { throw new Error('Sem conexão com o Gemini.'); }
+      if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'O Gemini recusou a chave ou o modelo. Confira em Conectar IA.' : r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}`);
+      const j = await r.json().catch(() => ({}));
+      const part = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).find((x) => x.inlineData || x.inline_data);
+      const d = part && (part.inlineData || part.inline_data);
+      if (!d || !d.data) throw new Error('O Gemini não gerou imagem para esta cena.');
+      return b64blob(d.data, d.mimeType || d.mime_type);
+    },
+    save: (adv, id, blob) => run(['imgs'], 'readwrite', (s) => req(s.put({ adv, id, blob }))),
+    url: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob ? URL.createObjectURL(x.blob) : null)),
+  };
+
   /* ---------- Janela "Conectar IA" ---------- */
   function connectDialog() {
     const c = { provider: 'anthropic', ...PRESETS.anthropic, ...load() };
@@ -112,13 +146,17 @@
     key.autocomplete = 'off';
     pv.value = c.provider; key.value = c.key || ''; base.value = c.base; model.value = c.model || ''; quick.value = c.quick || '';
     pv.onchange = () => { const p = PRESETS[pv.value]; base.value = p.base; model.value = p.model; quick.value = p.quick; };
+    const gh = document.createElement('h4'); gh.textContent = 'Imagens das cenas (opcional)'; d.append(gh);
+    const gi = document.createElement('p'); gi.className = 'hint'; gi.textContent = 'Chave da API do Gemini. As imagens só saem em cenas importantes, com limite por sessão.'; d.append(gi);
+    const gk = mk('Chave do Gemini', 'input', 'password'), gm = mk('Modelo de imagem');
+    const gcur = c.gemini || {}; gk.value = gcur.key || ''; gm.value = gcur.model || GEMINI; gk.autocomplete = 'off';
     const err = document.createElement('div'); err.className = 'err'; d.append(err);
     const act = document.createElement('div'); act.className = 'actions';
     const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Cancelar'; no.onclick = () => d.close();
     const ok = document.createElement('button'); ok.className = 'btn'; ok.textContent = 'Salvar';
     ok.onclick = () => {
       if (!key.value.trim() || !model.value.trim()) { err.textContent = 'Preencha a chave e o modelo.'; return; }
-      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim() });
+      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
       d.close(); paintStatus();
     };
     act.append(no, ok); d.append(act); d.onclose = () => d.remove();
@@ -126,6 +164,7 @@
   }
   function paintStatus() {
     const c = load(), s = document.getElementById('status');
+    const ib = document.getElementById('imgBtn'); if (ib) ib.hidden = !P.images.available();
     if (s) { s.textContent = ready(c) ? `IA: ${PRESETS[c.provider] ? PRESETS[c.provider].label : c.provider} · ${c.model}` : '⚠ Nenhuma IA conectada. Toque em "Conectar IA".'; s.classList.toggle('warn', !ready(c)); }
   }
 

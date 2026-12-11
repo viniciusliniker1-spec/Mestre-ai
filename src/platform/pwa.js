@@ -179,6 +179,19 @@
       P.useEngine = (id) => { const e = P.engines.find((x) => x.id === id) || P.engines[0]; P.tts = e ? e.tts : null; return e ? e.id : null; };
       P.useEngine(null);
       P.canPlay = true;
+      if (st.image) {
+        P.images = {
+          available: () => true,
+          async generate(prompt) {
+            const r = await fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt }) });
+            if (r.status === 401) { location.href = '/login'; throw new Error('sessão expirada'); }
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Não consegui gerar a imagem.');
+            return r.blob();
+          },
+          async save(adv, id, blob) { const r = await fetch(`${A}/${adv}/images/${id}`, { method: 'PUT', headers: { 'content-type': blob.type || 'image/png' }, body: blob }); if (!r.ok) throw new Error('Não consegui guardar a imagem.'); },
+          url: async (adv, id) => `${A}/${adv}/images/${id}`,
+        };
+      }
       setupInstall();
       return st.provider === 'mock'
         ? { status: '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.', warn: true, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' }

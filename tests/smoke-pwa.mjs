@@ -104,6 +104,18 @@ try {
   const g = bk2.adventures.find((a) => a.title.includes('Glendor'));
   if (r1.imported !== real.adventures.length || !g || g.messages.length !== 367) throw new Error('roundtrip falhou');
   console.log('  ✓ backup real importado e exportado (Glendor 367 msgs)');
+  if (status.image) throw new Error('image deveria estar desligado sem chave');
+  const noImg = await fetch(base + '/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'x' }) });
+  if (noImg.status !== 503) throw new Error('/api/image sem chave deveria dar 503, deu ' + noImg.status);
+  {
+    const adv = bk2.adventures[0], png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const put = await fetch(`${base}/api/store/adventures/${adv.id}/images/img1`, { method: 'PUT', headers: { 'content-type': 'image/png' }, body: png });
+    const get = await fetch(`${base}/api/store/adventures/${adv.id}/images/img1`);
+    if (!put.ok || get.headers.get('content-type') !== 'image/png' || Buffer.compare(Buffer.from(await get.arrayBuffer()), png) !== 0) throw new Error('imagem não voltou igual');
+    const bad = await fetch(`${base}/api/store/adventures/${adv.id}/images/..%2Fadv`);
+    if (bad.ok) throw new Error('caminho de imagem inseguro aceito');
+    console.log('  ✓ imagens da aventura: grava e lê, sem escapar da pasta; /api/image sem chave dá 503');
+  }
   const lj = await (await fetch(base + '/api/llm/json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ system: 'x', messages: [{ role: 'user', content: 'diretor de cena' }] }) })).json();
   if (!('json' in lj)) throw new Error('llm/json sem resposta');
   if (errors.length) throw new Error('erros no console: ' + errors.join(' | '));

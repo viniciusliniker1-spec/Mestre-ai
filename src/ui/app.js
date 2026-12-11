@@ -1,7 +1,7 @@
 // Interface do Mestre IA. Fala só com MI.platform (artefato ou PWA) e com o núcleo MI.*.
 (function () {
   const A = MI.audio;
-  const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK } = MI;
+  const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK, images: IM } = MI;
   const P = MI.platform;
   const ATTRS = D.ATTRS, fmt = D.fmt;
   const SHOW = 60;   // mensagens desenhadas de uma vez
@@ -35,14 +35,47 @@
 
   /* ---------- Diretor de cena: atualiza elenco, ficha e fatos depois de cada resposta ---------- */
   async function runDirector(a, msgs) {
-    if (!P.canPlay || a.prefs.autoSheet === false) return;
+    if (!P.canPlay || a.prefs.autoSheet === false) return null;
     try {
       const patch = await P.llm.json(PR.buildDirectorRequest(a, msgs), { tier: 'quick' });
       const r = ST.applyDirector(a, PR.extractJson(JSON.stringify(patch)) || patch, msgs.length - 1);
       Object.assign(a, r);
       if (S.cur && S.cur.id === a.id) { Object.assign(S.cur, r); renderPanel(); renderScene(); }
       await P.store.patch(a.id, { cast: r.cast, castArchive: r.castArchive, state: r.state, facts: r.facts });
+      return IM.cueFrom(PR.extractJson(JSON.stringify(patch)) || patch);
     } catch (e) { /* o jogo segue sem atualizar a ficha */ }
+    return null;
+  }
+
+  /* ---------- Imagens das cenas importantes (Gemini) ---------- */
+  const imagesOn = () => !!(P.images && P.images.available());
+  S.imgCount = 0;
+  function attachImg(node, m) {
+    if (!node || !m.img || !P.images || node.querySelector('.sceneimg')) return;
+    const fig = el('figure', 'sceneimg'), im = el('img'); im.alt = m.imgCaption || 'Ilustração da cena'; im.loading = 'lazy';
+    fig.append(im); if (m.imgCaption) fig.append(el('figcaption', '', m.imgCaption));
+    const adv = S.cur && S.cur.id;
+    P.images.url(adv, m.img).then((u) => { if (u) { im.src = u; node.append(fig); } }).catch(() => {});
+  }
+  // cue: { image, important }. manual ignora intervalo e teto. Devolve true se criou a imagem.
+  async function illustrate(a, msgs, cue, manual) {
+    if (!imagesOn() || (!manual && !pref('imgAuto', true))) return false;
+    const target = [...msgs].reverse().find((m) => m.type === 'narrator');
+    if (!target) return false;
+    const d = IM.decide({ cue, msgs, manual, doneThisSession: S.imgCount, gap: pref('imgGap', IM.DEFAULTS.gap), cap: pref('imgCap', IM.DEFAULTS.cap) });
+    if (!d.go) return false;
+    const { prompt } = IM.buildPrompt(a, cue, T.plain(target.text));
+    const wait = el('div', 'imgwait', '🖼 Pintando a cena…'); const col = $('#colx'); if (col && S.cur && S.cur.id === a.id) { col.append(wait); scroll(); }
+    try {
+      const id = 'img' + Date.now().toString(36);
+      await P.images.save(a.id, id, await P.images.generate(prompt));
+      S.imgCount++;
+      target.img = id; target.imgCaption = (cue && cue.image) || ''; 
+      await P.store.addMany(a.id, [target]);
+      if (S.cur && S.cur.id === a.id) attachImg(document.querySelector(`#colx .msg[data-i="${target.i}"]`), target);
+      return true;
+    } catch (e) { if (manual) toast(e && e.message ? e.message : 'Não consegui gerar a imagem.'); return false; }
+    finally { wait.remove(); }
   }
 
   /* ---------- Lista e abertura ---------- */
@@ -92,6 +125,7 @@
         <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
       </span>
       <span class="voice" id="soundBox" hidden><button class="btn ghost" id="soundBtn" aria-pressed="false" title="Som ambiente e efeitos dos dados">🎧 Som</button><input type="range" id="vol" min="0" max="100" aria-label="Volume do som" hidden></span>
+ <button class="btn ghost" id="imgBtn" title="Ilustrar a última cena" hidden>🖼 Ilustrar</button>
       <button class="btn ghost" id="cineBtn" title="Modo cinema: tela cheia, um parágrafo por vez">🎬 Cinema</button>
       <button class="btn ghost" id="setBtn" title="Configurações da aventura" aria-label="Configurações da aventura">⚙</button>
       <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
@@ -135,6 +169,11 @@
     $('#undoBtn').onclick = undo;
     $('#setBtn').onclick = () => openSettings();
     $('#cineBtn').onclick = openCine;
+    const ib = $('#imgBtn'); ib.hidden = !imagesOn();
+    ib.onclick = async () => {
+      if (S.busy || ib.disabled) return; ib.disabled = true;
+      try { await illustrate(S.cur, S.msgs, null, true); } finally { ib.disabled = false; }
+    };
     setupSound();
     $('#ageBtn').onclick = () => openSettings(true);
     $('#ptabs').onclick = (e) => { const t = e.target.closest('.ptab'); if (t) { S.tab = t.dataset.t; renderPanel(); } };
@@ -218,7 +257,7 @@
   function addMsg(m, o = {}) {
     if (m.hidden) return null;
     const d = el('div', 'msg'); d.dataset.i = m.i;
-    if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); }
+    if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); attachImg(d, m); }
     else if (m.type === 'master') { d.className += ' master'; d.append(el('span', 'k', 'Mestre'), document.createTextNode(T.plain(m.text))); if (hasTTS()) d.append(listenBtn(m.text)); }
     else if (m.type === 'dice') {
       d.className += ' dicewrap';
@@ -366,7 +405,9 @@
       await P.store.patch(a.id, { updatedAt: a.updatedAt });
       const snapshot = S.msgs.slice();
       // outra versão não reaplica o diretor (evitaria contar duas vezes as mudanças de relação)
-      (isAsk || o.mode === 'regen' ? Promise.resolve() : runDirector(a, snapshot)).then(() => maybeSummarize(a, snapshot)).then(refreshList);
+      (isAsk || o.mode === 'regen' ? Promise.resolve(null) : runDirector(a, snapshot))
+        .then((cue) => (isAsk || o.mode === 'regen' ? false : illustrate(a, snapshot, cue, false)))
+        .then(() => maybeSummarize(a, snapshot)).then(refreshList);
     } catch (e) {
       live.remove();
       nodes.forEach((n) => n.remove()); S.msgs.length = base;
@@ -562,6 +603,15 @@
         sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
       }
       box.append(vb);
+    }
+    if (P.images) {
+      const ib = el('div', 'opts'), cb2 = el('input'); cb2.type = 'checkbox'; cb2.id = 'imgAuto'; cb2.checked = pref('imgAuto', true);
+      cb2.onchange = () => setPref('imgAuto', cb2.checked);
+      const lb = el('label', '', ' Ilustrar cenas importantes sozinho'); lb.setAttribute('for', 'imgAuto'); lb.prepend(cb2);
+      const cap = el('input'); cap.type = 'number'; cap.min = 0; cap.max = 20; cap.id = 'imgCap'; cap.value = pref('imgCap', IM.DEFAULTS.cap); cap.setAttribute('aria-label', 'Máximo de imagens por sessão');
+      cap.onchange = () => setPref('imgCap', Math.max(0, Math.min(20, +cap.value || 0)));
+      ib.append(lb, el('span', '', 'Máx. por sessão:'), cap);
+      box.append(ib, el('div', 'hint', imagesOn() ? 'O botão 🖼 Ilustrar, no alto, pede uma imagem da cena atual na hora.' : 'Para ilustrar as cenas, coloque a chave do Gemini em Conectar IA.'));
     }
     const list = castList();
     if (!list.length) box.append(el('div', 'hint', 'Os personagens aparecem aqui conforme entram na história.'));

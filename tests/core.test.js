@@ -399,3 +399,32 @@ test('dados reais: Glendor e Fiore abrem e geram prompt dentro do limite', { ski
   assert.equal(St.isAdultContent(glendor.adv), true);
   assert.equal(St.checkAge(glendor.adv, 19).ok, true);
 });
+
+/* ---------- Imagens das cenas ---------- */
+const IMG = require('../src/core/images.js');
+test('imagens: só cenas importantes, com intervalo e teto', () => {
+  const narr = (i, extra = {}) => ({ type: 'narrator', i, text: 'x', ...extra });
+  const base = { cue: { important: true, image: 'Um dragão sobre a ponte' }, msgs: [narr(1), narr(3), narr(5), narr(7), narr(9), narr(11)] };
+  assert.equal(IMG.decide(base).go, true);
+  assert.equal(IMG.decide({ ...base, cue: { important: false } }).go, false);          // cena comum
+  assert.equal(IMG.decide({ ...base, cue: null }).go, false);
+  assert.equal(IMG.decide({ ...base, doneThisSession: 3 }).go, false);                 // teto da sessão
+  assert.equal(IMG.decide({ ...base, msgs: [narr(1, { img: 'a' }), narr(3), narr(5)] }).go, false);   // imagem recente
+  assert.equal(IMG.decide({ ...base, msgs: [narr(1, { img: 'a' }), ...base.msgs.slice(0, 6)] }).go, true);
+  assert.equal(IMG.decide({ ...base, cue: null, manual: true, doneThisSession: 9 }).go, true);          // botão manual ignora tudo
+  const crit = { ...base, cue: { important: false }, msgs: [...base.msgs, { type: 'dice', i: 12, dice: { tier: 'crítico' } }] };
+  assert.equal(IMG.decide(crit).go, true);                                              // crítico no dado conta como importante
+  assert.equal(IMG.cueFrom({ scene: { important: true, image: 'Ponte' } }).important, true);
+  assert.equal(IMG.cueFrom({ scene: { important: 'sim' } }).important, false);          // só true de verdade
+  assert.equal(IMG.cueFrom({}), null);
+});
+test('imagens: o pedido nunca inclui nudez e cena sensível vira só cenário', () => {
+  const adv = { genre: 'Fantasia', state: { location: 'Estalagem', time: 'noite', weather: '' }, character: { name: 'Adam', description: 'jovem loiro' }, cast: { i: { name: 'Isabela', status: 'presente', look: 'cabelo escuro' } } };
+  const ok = IMG.buildPrompt(adv, { image: 'Adam e Isabela diante da ponte em chamas' }, '');
+  assert.match(ok.prompt, /Isabela: cabelo escuro/); assert.match(ok.prompt, /Sem nudez e sem conteúdo sexual/); assert.equal(ok.envOnly, false);
+  for (const txt of ['banho na tina, os dois sem roupa', 'cena de sexo', 'ela está nua', 'um beijo apaixonado']) {
+    const r = IMG.buildPrompt(adv, { image: txt }, '');
+    assert.equal(r.envOnly, true, txt); assert.match(r.prompt, /Sem pessoas na imagem/); assert.doesNotMatch(r.prompt, /Isabela: cabelo/);
+  }
+  assert.equal(IMG.sensitive('Ele destinava a espada à guerra'), false);                // "tina" dentro de outra palavra não conta
+});

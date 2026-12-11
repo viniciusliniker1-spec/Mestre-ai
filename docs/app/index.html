@@ -231,6 +231,11 @@ body.cinema{overflow:hidden}
 @media (max-width:760px){#cineBtn{font-size:0;padding:6px 12px}#cineBtn::before{content:"🎬";font-size:16px}#soundBtn{font-size:0;padding:6px 12px}#soundBtn::before{content:"🎧";font-size:16px}}
 .note{font-size:12px;color:var(--muted,#97a0aa);padding:4px 2px}
 
+.sceneimg{margin:12px 0 2px}
+.sceneimg img{display:block;width:100%;max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.sceneimg figcaption{margin-top:6px;font-size:12px;color:var(--muted)}
+.imgwait{margin:8px 0;font-size:13px;color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -868,8 +873,9 @@ Regras:
 - "state": location, time, weather, ambience (um de: chuva, vento, fogueira, taverna, caverna, floresta, cidade, silencio), hp_delta, coins_delta, inventory_add, inventory_remove, conditions_add, conditions_remove, quests_upsert ({title,status,note}). Só o que mudou nesta cena.
 - "facts_add": no máximo 2 fatos curtos e duradouros que o mestre não pode esquecer.
 - Seja conservador: não invente nada que o texto não diga. Se nada mudou, responda {}.
+- "scene": diga se esta cena merece uma ILUSTRAÇÃO. "important" só é true em momentos marcantes: chegada a um lugar novo e grandioso, revelação ou virada de enredo, combate decisivo, morte, conquista ou perda grande. Conversa, deslocamento, compras e cenas comuns são false. Em "image", uma frase visual curta (lugar, luz, ação) SEM nudez e SEM nada sexual; se a cena for íntima, descreva só o ambiente.
 - REGRA DE IDADE: todo personagem envolvido em cena sexual ou erótica é adulto (18+). Nunca registre idade ou faixa etária que torne um menor parte de cena sexual, e nunca altere para cima a idade de um personagem estabelecido como menor.
-Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"","speech":"","want":"","fear":"","relation_delta":{"afeto":0,"confianca":0},"status":"presente"}],"state":{},"facts_add":[]}`;
+Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"","speech":"","want":"","fear":"","relation_delta":{"afeto":0,"confianca":0},"status":"presente"}],"state":{},"facts_add":[],"scene":{"important":false,"image":""}}`;
 
   function buildDirectorRequest(a, msgs) {
     const cast = ST.relevantCast(a, msgs).map((c) => ({ id: c.id, name: c.name, gender: c.gender, status: c.status, speech: c.speech, look: c.look }));
@@ -908,6 +914,65 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
 
   MI.prompt = { PERSONAS, buildInspirationRequest, parseIdeas, buildCompleteRequest, parseComplete, RECENT_KEEP, SUMMARIZE_AT, SUMMARY_MAX, START_TEXT, ADULT_RULE, systemPrompt, buildTurnRequest, shouldSummarize, buildSummaryRequest, parseSummary, buildDirectorRequest, extractJson, recentOpenings };
   if (typeof module !== 'undefined') module.exports = MI.prompt;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Ilustração de cenas importantes (Gemini). Só decide QUANDO e O QUE pedir; quem chama a API é a plataforma.
+(function (root) {
+  const MI = (root.MI = root.MI || {});
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+  const DEFAULTS = { gap: 6, cap: 3 };   // mínimo de respostas do mestre entre imagens; máximo por sessão
+
+  // A cena do diretor: { important: boolean, image: 'descrição visual curta' }
+  function cueFrom(patch) {
+    const s = patch && typeof patch === 'object' ? patch.scene : null;
+    if (!s || typeof s !== 'object') return null;
+    return { important: s.important === true, image: clip(s.image, 300), why: clip(s.why, 120) };
+  }
+
+  // Termos sexuais ou de nudez: a cena não vira imagem de pessoas (vira só o ambiente, ou nada).
+  const SENSITIVE = /\b(sexo|sexual|sexualmente|transa|transar|nu|nua|nus|nuas|nudez|despid[oa]s?|erotic[oa]s?|orgasmo|genitais?|seios|mamilos?|bunda|gemidos?|masturb\w*|banho|tina|beijos? apaixonad\w+)\b/;
+  const sensitive = (text) => SENSITIVE.test(norm(text));
+
+  // Importante = o diretor marcou, ou o dado acabou de dar crítico/falha crítica. Respeita o intervalo e o teto.
+  function decide({ cue, msgs, manual, doneThisSession = 0, gap = DEFAULTS.gap, cap = DEFAULTS.cap }) {
+    if (manual) return { go: true, reason: 'pedido' };
+    const list = msgs || [];
+    const lastRoll = [...list].reverse().slice(0, 3).find((m) => m.type === 'dice');
+    const roll = lastRoll && lastRoll.dice && (lastRoll.dice.tier === 'crítico' ? 'crítico' : lastRoll.dice.tier === 'falha crítica' ? 'falha crítica' : '');
+    const important = !!(cue && cue.important) || !!roll;
+    if (!important) return { go: false, reason: 'cena comum' };
+    if (doneThisSession >= cap) return { go: false, reason: 'limite da sessão' };
+    let since = 0;
+    for (let k = list.length - 1; k >= 0; k--) { if (list[k].img) break; if (list[k].type === 'narrator') since++; }
+    if (list.some((m) => m.img) && since < gap) return { go: false, reason: 'imagem recente' };
+    return { go: true, reason: roll ? 'dado ' + roll : (cue && cue.why) || 'cena importante' };
+  }
+
+  // Monta o pedido da imagem. Nunca pede nudez nem cena sexual. Em cena sensível, só o cenário.
+  function buildPrompt(adv, cue, narration) {
+    const st = (adv && adv.state) || {};
+    const where = [st.location, st.time, st.weather].filter(Boolean).join(', ');
+    const scene = clip(cue && cue.image, 300) || clip(narration, 300);
+    const envOnly = sensitive(scene) || sensitive(narration);
+    const present = envOnly ? [] : Object.values((adv && adv.cast) || {}).filter((c) => c.status === 'presente' && c.look).slice(0, 3);
+    const hero = adv && adv.character && adv.character.description ? clip(adv.character.description, 160) : '';
+    const people = envOnly ? 'Sem pessoas na imagem: só o ambiente, a luz e a atmosfera.' :
+      ['Personagens (mantenha o mesmo visual):', hero ? `- ${adv.character.name || 'Herói'}: ${hero}` : '', ...present.map((c) => `- ${c.name}: ${clip(c.look, 120)}`)].filter(Boolean).join('\n');
+    const prompt = [
+      `Ilustração de uma cena de RPG de fantasia. Gênero: ${(adv && adv.genre) || 'fantasia'}.`,
+      where ? `Lugar e momento: ${where}.` : '',
+      `Cena: ${scene}`,
+      people,
+      'Estilo: pintura digital cinematográfica, luz dramática, cores ricas, composição em paisagem 16:9.',
+      'Regras: sem texto, sem letras, sem legendas, sem marca d\'água. Sem nudez e sem conteúdo sexual ou erótico. Sem violência gráfica explícita.',
+    ].filter(Boolean).join('\n');
+    return { prompt, envOnly };
+  }
+
+  const api = { DEFAULTS, cueFrom, sensitive, decide, buildPrompt };
+  MI.images = api;
+  if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // Regras de um turno: que mensagens a jogada gera, onde desfazer e o texto dos erros.
@@ -1229,6 +1294,19 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       P.useEngine = (id) => { const e = P.engines.find((x) => x.id === id) || P.engines[0]; P.tts = e ? e.tts : null; return e ? e.id : null; };
       P.useEngine(null);
       P.canPlay = true;
+      if (st.image) {
+        P.images = {
+          available: () => true,
+          async generate(prompt) {
+            const r = await fetch('/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt }) });
+            if (r.status === 401) { location.href = '/login'; throw new Error('sessão expirada'); }
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Não consegui gerar a imagem.');
+            return r.blob();
+          },
+          async save(adv, id, blob) { const r = await fetch(`${A}/${adv}/images/${id}`, { method: 'PUT', headers: { 'content-type': blob.type || 'image/png' }, body: blob }); if (!r.ok) throw new Error('Não consegui guardar a imagem.'); },
+          url: async (adv, id) => `${A}/${adv}/images/${id}`,
+        };
+      }
       setupInstall();
       return st.provider === 'mock'
         ? { status: '⚠ Sem IA conectada (modo de teste). Configure o arquivo .env.', warn: true, emptyHint: 'Nenhuma aventura ainda. Crie a primeira.' }
@@ -1247,8 +1325,13 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   const DB = 'mestre-ia';
   let dbp = null;
   const open = () => (dbp = dbp || new Promise((ok, no) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('adv', { keyPath: 'id' }); d.createObjectStore('msgs', { keyPath: ['adv', 'i'] }).createIndex('adv', 'adv'); };
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('adv')) d.createObjectStore('adv', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('msgs')) d.createObjectStore('msgs', { keyPath: ['adv', 'i'] }).createIndex('adv', 'adv');
+      if (!d.objectStoreNames.contains('imgs')) d.createObjectStore('imgs', { keyPath: ['adv', 'id'] }).createIndex('adv', 'adv');
+    };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
   const run = async (stores, mode, fn) => {
@@ -1269,7 +1352,11 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     add: (id, m) => store.addMany(id, [m]),
     addMany: (id, list) => run(['msgs'], 'readwrite', async (s) => { for (const m of list) await req(s.put({ ...m, adv: id })); }),
     trim: (id, keep) => run(['msgs'], 'readwrite', async (s) => { for (const m of await req(s.index('adv').getAll(id))) if (m.i >= keep) await req(s.delete([id, m.i])); }),
-    remove: (id) => run(['adv', 'msgs'], 'readwrite', async (a, s) => { await req(a.delete(id)); for (const m of await req(s.index('adv').getAll(id))) await req(s.delete([id, m.i])); }),
+    remove: (id) => run(['adv', 'msgs', 'imgs'], 'readwrite', async (a, s, g) => {
+      await req(a.delete(id));
+      for (const m of await req(s.index('adv').getAll(id))) await req(s.delete([id, m.i]));
+      for (const x of await req(g.index('adv').getAll(id))) await req(g.delete([id, x.id]));
+    }),
   };
 
   /* ---------- Conexão com a IA (fica só neste aparelho) ---------- */
@@ -1339,6 +1426,31 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   P.store = store;
   P.name = 'pages';
 
+  /* ---------- Imagens das cenas: Gemini direto do navegador ---------- */
+  const GEMINI = 'gemini-2.5-flash-image';
+  const b64blob = (b64, type) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || 'image/png' }); };
+  P.images = {
+    available: () => !!(load().gemini && load().gemini.key),
+    async generate(prompt) {
+      const g = load().gemini || {};
+      let r;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(g.model || GEMINI)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': g.key },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+        });
+      } catch { throw new Error('Sem conexão com o Gemini.'); }
+      if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'O Gemini recusou a chave ou o modelo. Confira em Conectar IA.' : r.status === 429 ? 'Limite do Gemini atingido. Tente mais tarde.' : `Gemini ${r.status}`);
+      const j = await r.json().catch(() => ({}));
+      const part = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).find((x) => x.inlineData || x.inline_data);
+      const d = part && (part.inlineData || part.inline_data);
+      if (!d || !d.data) throw new Error('O Gemini não gerou imagem para esta cena.');
+      return b64blob(d.data, d.mimeType || d.mime_type);
+    },
+    save: (adv, id, blob) => run(['imgs'], 'readwrite', (s) => req(s.put({ adv, id, blob }))),
+    url: (adv, id) => run(['imgs'], 'readonly', (s) => req(s.get([adv, id]))).then((x) => (x && x.blob ? URL.createObjectURL(x.blob) : null)),
+  };
+
   /* ---------- Janela "Conectar IA" ---------- */
   function connectDialog() {
     const c = { provider: 'anthropic', ...PRESETS.anthropic, ...load() };
@@ -1352,13 +1464,17 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     key.autocomplete = 'off';
     pv.value = c.provider; key.value = c.key || ''; base.value = c.base; model.value = c.model || ''; quick.value = c.quick || '';
     pv.onchange = () => { const p = PRESETS[pv.value]; base.value = p.base; model.value = p.model; quick.value = p.quick; };
+    const gh = document.createElement('h4'); gh.textContent = 'Imagens das cenas (opcional)'; d.append(gh);
+    const gi = document.createElement('p'); gi.className = 'hint'; gi.textContent = 'Chave da API do Gemini. As imagens só saem em cenas importantes, com limite por sessão.'; d.append(gi);
+    const gk = mk('Chave do Gemini', 'input', 'password'), gm = mk('Modelo de imagem');
+    const gcur = c.gemini || {}; gk.value = gcur.key || ''; gm.value = gcur.model || GEMINI; gk.autocomplete = 'off';
     const err = document.createElement('div'); err.className = 'err'; d.append(err);
     const act = document.createElement('div'); act.className = 'actions';
     const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Cancelar'; no.onclick = () => d.close();
     const ok = document.createElement('button'); ok.className = 'btn'; ok.textContent = 'Salvar';
     ok.onclick = () => {
       if (!key.value.trim() || !model.value.trim()) { err.textContent = 'Preencha a chave e o modelo.'; return; }
-      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim() });
+      keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
       d.close(); paintStatus();
     };
     act.append(no, ok); d.append(act); d.onclose = () => d.remove();
@@ -1366,6 +1482,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   }
   function paintStatus() {
     const c = load(), s = document.getElementById('status');
+    const ib = document.getElementById('imgBtn'); if (ib) ib.hidden = !P.images.available();
     if (s) { s.textContent = ready(c) ? `IA: ${PRESETS[c.provider] ? PRESETS[c.provider].label : c.provider} · ${c.model}` : '⚠ Nenhuma IA conectada. Toque em "Conectar IA".'; s.classList.toggle('warn', !ready(c)); }
   }
 
@@ -1538,7 +1655,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
 // Interface do Mestre IA. Fala só com MI.platform (artefato ou PWA) e com o núcleo MI.*.
 (function () {
   const A = MI.audio;
-  const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK } = MI;
+  const { dice: D, tags: T, speech: SP, prompt: PR, turn: TU, state: ST, backup: BK, images: IM } = MI;
   const P = MI.platform;
   const ATTRS = D.ATTRS, fmt = D.fmt;
   const SHOW = 60;   // mensagens desenhadas de uma vez
@@ -1572,14 +1689,47 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
 
   /* ---------- Diretor de cena: atualiza elenco, ficha e fatos depois de cada resposta ---------- */
   async function runDirector(a, msgs) {
-    if (!P.canPlay || a.prefs.autoSheet === false) return;
+    if (!P.canPlay || a.prefs.autoSheet === false) return null;
     try {
       const patch = await P.llm.json(PR.buildDirectorRequest(a, msgs), { tier: 'quick' });
       const r = ST.applyDirector(a, PR.extractJson(JSON.stringify(patch)) || patch, msgs.length - 1);
       Object.assign(a, r);
       if (S.cur && S.cur.id === a.id) { Object.assign(S.cur, r); renderPanel(); renderScene(); }
       await P.store.patch(a.id, { cast: r.cast, castArchive: r.castArchive, state: r.state, facts: r.facts });
+      return IM.cueFrom(PR.extractJson(JSON.stringify(patch)) || patch);
     } catch (e) { /* o jogo segue sem atualizar a ficha */ }
+    return null;
+  }
+
+  /* ---------- Imagens das cenas importantes (Gemini) ---------- */
+  const imagesOn = () => !!(P.images && P.images.available());
+  S.imgCount = 0;
+  function attachImg(node, m) {
+    if (!node || !m.img || !P.images || node.querySelector('.sceneimg')) return;
+    const fig = el('figure', 'sceneimg'), im = el('img'); im.alt = m.imgCaption || 'Ilustração da cena'; im.loading = 'lazy';
+    fig.append(im); if (m.imgCaption) fig.append(el('figcaption', '', m.imgCaption));
+    const adv = S.cur && S.cur.id;
+    P.images.url(adv, m.img).then((u) => { if (u) { im.src = u; node.append(fig); } }).catch(() => {});
+  }
+  // cue: { image, important }. manual ignora intervalo e teto. Devolve true se criou a imagem.
+  async function illustrate(a, msgs, cue, manual) {
+    if (!imagesOn() || (!manual && !pref('imgAuto', true))) return false;
+    const target = [...msgs].reverse().find((m) => m.type === 'narrator');
+    if (!target) return false;
+    const d = IM.decide({ cue, msgs, manual, doneThisSession: S.imgCount, gap: pref('imgGap', IM.DEFAULTS.gap), cap: pref('imgCap', IM.DEFAULTS.cap) });
+    if (!d.go) return false;
+    const { prompt } = IM.buildPrompt(a, cue, T.plain(target.text));
+    const wait = el('div', 'imgwait', '🖼 Pintando a cena…'); const col = $('#colx'); if (col && S.cur && S.cur.id === a.id) { col.append(wait); scroll(); }
+    try {
+      const id = 'img' + Date.now().toString(36);
+      await P.images.save(a.id, id, await P.images.generate(prompt));
+      S.imgCount++;
+      target.img = id; target.imgCaption = (cue && cue.image) || ''; 
+      await P.store.addMany(a.id, [target]);
+      if (S.cur && S.cur.id === a.id) attachImg(document.querySelector(`#colx .msg[data-i="${target.i}"]`), target);
+      return true;
+    } catch (e) { if (manual) toast(e && e.message ? e.message : 'Não consegui gerar a imagem.'); return false; }
+    finally { wait.remove(); }
   }
 
   /* ---------- Lista e abertura ---------- */
@@ -1629,6 +1779,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
         <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
       </span>
       <span class="voice" id="soundBox" hidden><button class="btn ghost" id="soundBtn" aria-pressed="false" title="Som ambiente e efeitos dos dados">🎧 Som</button><input type="range" id="vol" min="0" max="100" aria-label="Volume do som" hidden></span>
+ <button class="btn ghost" id="imgBtn" title="Ilustrar a última cena" hidden>🖼 Ilustrar</button>
       <button class="btn ghost" id="cineBtn" title="Modo cinema: tela cheia, um parágrafo por vez">🎬 Cinema</button>
       <button class="btn ghost" id="setBtn" title="Configurações da aventura" aria-label="Configurações da aventura">⚙</button>
       <button class="btn ghost" id="undoBtn">↩ Desfazer</button>
@@ -1672,6 +1823,11 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     $('#undoBtn').onclick = undo;
     $('#setBtn').onclick = () => openSettings();
     $('#cineBtn').onclick = openCine;
+    const ib = $('#imgBtn'); ib.hidden = !imagesOn();
+    ib.onclick = async () => {
+      if (S.busy || ib.disabled) return; ib.disabled = true;
+      try { await illustrate(S.cur, S.msgs, null, true); } finally { ib.disabled = false; }
+    };
     setupSound();
     $('#ageBtn').onclick = () => openSettings(true);
     $('#ptabs').onclick = (e) => { const t = e.target.closest('.ptab'); if (t) { S.tab = t.dataset.t; renderPanel(); } };
@@ -1755,7 +1911,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
   function addMsg(m, o = {}) {
     if (m.hidden) return null;
     const d = el('div', 'msg'); d.dataset.i = m.i;
-    if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); }
+    if (m.type === 'narrator') { d.className += ' narr'; renderNarr(d, m.text); attachImg(d, m); }
     else if (m.type === 'master') { d.className += ' master'; d.append(el('span', 'k', 'Mestre'), document.createTextNode(T.plain(m.text))); if (hasTTS()) d.append(listenBtn(m.text)); }
     else if (m.type === 'dice') {
       d.className += ' dicewrap';
@@ -1903,7 +2059,9 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       await P.store.patch(a.id, { updatedAt: a.updatedAt });
       const snapshot = S.msgs.slice();
       // outra versão não reaplica o diretor (evitaria contar duas vezes as mudanças de relação)
-      (isAsk || o.mode === 'regen' ? Promise.resolve() : runDirector(a, snapshot)).then(() => maybeSummarize(a, snapshot)).then(refreshList);
+      (isAsk || o.mode === 'regen' ? Promise.resolve(null) : runDirector(a, snapshot))
+        .then((cue) => (isAsk || o.mode === 'regen' ? false : illustrate(a, snapshot, cue, false)))
+        .then(() => maybeSummarize(a, snapshot)).then(refreshList);
     } catch (e) {
       live.remove();
       nodes.forEach((n) => n.remove()); S.msgs.length = base;
@@ -2099,6 +2257,15 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
         sel.onchange = () => setPref(pk, sel.value); vb.append(sel);
       }
       box.append(vb);
+    }
+    if (P.images) {
+      const ib = el('div', 'opts'), cb2 = el('input'); cb2.type = 'checkbox'; cb2.id = 'imgAuto'; cb2.checked = pref('imgAuto', true);
+      cb2.onchange = () => setPref('imgAuto', cb2.checked);
+      const lb = el('label', '', ' Ilustrar cenas importantes sozinho'); lb.setAttribute('for', 'imgAuto'); lb.prepend(cb2);
+      const cap = el('input'); cap.type = 'number'; cap.min = 0; cap.max = 20; cap.id = 'imgCap'; cap.value = pref('imgCap', IM.DEFAULTS.cap); cap.setAttribute('aria-label', 'Máximo de imagens por sessão');
+      cap.onchange = () => setPref('imgCap', Math.max(0, Math.min(20, +cap.value || 0)));
+      ib.append(lb, el('span', '', 'Máx. por sessão:'), cap);
+      box.append(ib, el('div', 'hint', imagesOn() ? 'O botão 🖼 Ilustrar, no alto, pede uma imagem da cena atual na hora.' : 'Para ilustrar as cenas, coloque a chave do Gemini em Conectar IA.'));
     }
     const list = castList();
     if (!list.length) box.append(el('div', 'hint', 'Os personagens aparecem aqui conforme entram na história.'));

@@ -6,6 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 import { ROOT, play, realBackup } from './flow.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -75,6 +76,39 @@ try {
   if (!seenKeys.length || seenKeys.some((k) => k !== 'sk-ant-teste-local')) throw new Error('chave não foi enviada à API');
   const stored = await page.evaluate(() => localStorage.getItem('mi-conn'));
   if (!stored.includes('sk-ant-teste-local')) throw new Error('conexão não ficou guardada');
+  console.log('pages: imagens das cenas (Gemini)');
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const prompts = [];
+  await page.route(/generativelanguage\.googleapis\.com/, async (route) => {
+    prompts.push(JSON.parse(route.request().postData()).contents[0].parts[0].text);
+    await route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG } }] } }] }) });
+  });
+  const open1 = page.locator('.item', { hasText: 'Teste de Fumaça' });
+  await page.locator('.item').first().click();
+  assert(await page.isHidden('#imgBtn'), 'sem chave do Gemini o botão fica escondido');
+  await page.click('#connBtn');
+  await page.fill('#connDlg input[type=password] >> nth=1', 'gemini-teste-local');
+  await page.click('#connDlg .btn:not(.ghost)');
+  await page.waitForFunction(() => !document.querySelector('#imgBtn').hidden);
+  await page.evaluate(() => { localStorage.setItem('mestre-ia:imgGap', '0'); });
+  const before = await page.locator('.sceneimg').count();
+  await page.click('#imgBtn');
+  await page.waitForFunction((n) => document.querySelectorAll('.sceneimg img[src^="blob:"]').length > n, before);
+  console.log('  ✓ botão 🖼 Ilustrar gera e mostra a imagem');
+  // automático: o diretor marca a cena como importante
+  const n1 = await page.locator('.sceneimg').count();
+  await page.click('.tab[data-m=say]'); await page.fill('#inp', 'Olho ao redor.'); await page.press('#inp', 'Enter');
+  await page.waitForFunction((n) => document.querySelectorAll('.sceneimg').length > n, n1, { timeout: 15000 });
+  console.log('  ✓ cena importante marcada pelo diretor ganha imagem sozinha');
+  if (prompts.some((t) => !/Sem nudez e sem conteúdo sexual/.test(t))) throw new Error('pedido sem a regra de segurança');
+  await page.reload(); await page.locator('.item').first().click(); await page.waitForSelector('.sceneimg img');
+  console.log('  ✓ imagens ficam salvas com a aventura (' + await page.locator('.sceneimg').count() + ')');
+  // teto da sessão
+  await page.evaluate(() => { localStorage.setItem('mestre-ia:imgCap', '0'); });
+  const n2 = await page.locator('.sceneimg').count();
+  await page.fill('#inp', 'Sigo em frente.'); await page.press('#inp', 'Enter'); await page.waitForTimeout(2500);
+  if (await page.locator('.sceneimg').count() !== n2) throw new Error('o teto da sessão foi ignorado');
+  console.log('  ✓ teto por sessão respeitado');
   console.log('pages: manifest e service worker na subpasta');
   const man = await (await fetch(base + 'manifest.webmanifest')).json();
   if (man.start_url !== './' || man.display !== 'standalone') throw new Error('manifest inválido');
