@@ -156,7 +156,9 @@
     const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Cancelar'; no.onclick = () => d.close();
     const ok = document.createElement('button'); ok.className = 'btn'; ok.textContent = 'Salvar';
     ok.onclick = () => {
-      if (!key.value.trim() || !model.value.trim()) { err.textContent = 'Preencha a chave e o modelo.'; return; }
+      const narr = key.value.trim() || model.value.trim();   // o narrador é opcional se só quiser as imagens agora
+      if (narr && !(key.value.trim() && model.value.trim())) { err.textContent = 'Para o narrador, preencha a chave e o modelo (ex.: ' + (PRESETS[pv.value].model || 'o nome do modelo no seu serviço') + ').'; return; }
+      if (!narr && !gk.value.trim()) { err.textContent = 'Preencha a chave do narrador ou a do Gemini.'; return; }
       keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
       d.close(); paintStatus();
     };

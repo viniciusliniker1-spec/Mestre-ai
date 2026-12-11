@@ -1,7 +1,7 @@
 // Service worker do Mestre IA. Rede primeiro para a página (sempre a versão nova quando há internet),
 // cache para o resto do app e para abrir offline. Nunca guarda /api, /login nem /logout.
 // Funciona na raiz do servidor e também numa subpasta (GitHub Pages).
-const VERSION = '33da78bdcd';
+const VERSION = 'fe2f230b6f';
 const CACHE = 'mestre-ia-' + VERSION;
 const BASE = new URL('./', self.location).pathname;
 const SHELL = ['', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'].map((p) => BASE + p);

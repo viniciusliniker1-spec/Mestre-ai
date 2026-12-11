@@ -100,7 +100,7 @@ main{display:flex;flex-direction:column;min-height:0;min-width:0}
 .tab.on[data-m=ask]{background:var(--ask)} .tab.on[data-m=roll]{background:var(--dice)}
 .opts{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
 .row{display:flex;gap:8px;align-items:flex-end}
-textarea,input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
+textarea,input[type=text],input[type=password],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
 textarea:focus,input:focus,select:focus{border-color:var(--lamp)}
 textarea{resize:none;min-height:46px;max-height:160px;display:block}
 .opts select,.opts input{width:auto;padding:6px 10px}.opts input[type=number]{width:72px}
@@ -235,6 +235,9 @@ body.cinema{overflow:hidden}
 .sceneimg img{display:block;width:100%;max-width:100%;border-radius:10px;border:1px solid var(--line)}
 .sceneimg figcaption{margin-top:6px;font-size:12px;color:var(--muted)}
 .imgwait{margin:8px 0;font-size:13px;color:var(--muted)}
+#connDlg label{display:block;margin:10px 0 0;font-size:14px;color:var(--muted)}
+#connDlg label>input,#connDlg label>select{margin-top:4px}
+#connDlg h4{margin:18px 0 0}
 
 </style>
 </head>
@@ -1494,7 +1497,9 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
     const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Cancelar'; no.onclick = () => d.close();
     const ok = document.createElement('button'); ok.className = 'btn'; ok.textContent = 'Salvar';
     ok.onclick = () => {
-      if (!key.value.trim() || !model.value.trim()) { err.textContent = 'Preencha a chave e o modelo.'; return; }
+      const narr = key.value.trim() || model.value.trim();   // o narrador é opcional se só quiser as imagens agora
+      if (narr && !(key.value.trim() && model.value.trim())) { err.textContent = 'Para o narrador, preencha a chave e o modelo (ex.: ' + (PRESETS[pv.value].model || 'o nome do modelo no seu serviço') + ').'; return; }
+      if (!narr && !gk.value.trim()) { err.textContent = 'Preencha a chave do narrador ou a do Gemini.'; return; }
       keep({ provider: pv.value, key: key.value.trim(), base: base.value.trim() || PRESETS[pv.value].base, model: model.value.trim(), quick: quick.value.trim(), gemini: gk.value.trim() ? { key: gk.value.trim(), model: gm.value.trim() || GEMINI } : undefined });
       d.close(); paintStatus();
     };
