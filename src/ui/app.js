@@ -51,6 +51,44 @@
     return null;
   }
 
+  /* ---------- Prompt de imagem (copiar e colar no Gemini) ---------- */
+  async function openImagePrompt() {
+    if (!S.cur || S.busy) return;
+    const a = S.cur, msgs = S.msgs;
+    if (!P.canPlay) { toast && toast('Conecte uma IA para gerar o prompt.'); return; }
+    if (!msgs.some((m) => m.type === 'narrator')) { toast && toast('Jogue uma cena antes de pedir o prompt.'); return; }
+    const old = $('#ipBox'); if (old) old.remove();
+    const box = el('div', 'ipbox'); box.id = 'ipBox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Prompt de imagem');
+    const card = el('div', 'ipcard'), head = el('h3', '', '📋 Prompt de imagem'), st = el('p', 'note', 'Descrevendo a cena com todos os detalhes dos personagens…');
+    const ta = el('textarea'); ta.readOnly = true; ta.rows = 14; ta.hidden = true;
+    const row = el('div', 'iprow'), cp = el('button', 'btn', 'Copiar'), again = el('button', 'btn ghost', 'Gerar de novo'), x = el('button', 'btn ghost', 'Fechar');
+    cp.disabled = again.disabled = true; row.append(cp, again, x); card.append(head, st, ta, row); box.append(card); document.body.append(box);
+    x.onclick = () => box.remove();
+    const run = async () => {
+      cp.disabled = again.disabled = true; ta.hidden = true; st.textContent = 'Descrevendo a cena com todos os detalhes dos personagens…';
+      try {
+        const raw = await P.llm.json(IM.buildPromptRequest(a, msgs), { tier: 'default' });
+        const r = IM.parsePromptReply(raw);
+        if (!r) throw new Error('A IA não devolveu um prompt. Tente de novo.');
+        const looks = IM.mergeLooks(a.looks, r.looks), patch = { looks };
+        if (!a.imgStyle && r.style) patch.imgStyle = r.style;
+        Object.assign(a, patch); if (S.cur && S.cur.id === a.id) Object.assign(S.cur, patch);
+        if (alive(a)) await P.store.patch(a.id, patch);
+        ta.value = r.prompt; ta.hidden = false;
+        st.textContent = (r.title ? r.title + '. ' : '') + 'Copie e cole no Gemini. As fichas dos personagens ficam guardadas para manter o visual nas próximas cenas.';
+      } catch (e) { st.textContent = 'Não consegui gerar o prompt. ' + (e && e.message ? String(e.message).slice(0, 300) : ''); }
+      cp.disabled = again.disabled = false;
+    };
+    cp.onclick = async () => {
+      if (ta.hidden) return;
+      try { await navigator.clipboard.writeText(ta.value); cp.textContent = 'Copiado ✓'; }
+      catch { ta.readOnly = false; ta.focus(); ta.select(); cp.textContent = 'Selecionado: copie com o menu'; }
+      setTimeout(() => { cp.textContent = 'Copiar'; }, 2500);
+    };
+    again.onclick = run;
+    run();
+  }
+
   /* ---------- Imagens das cenas importantes (Gemini) ---------- */
   const b64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
   const imagesOn = () => !!(P.images && P.images.available());
@@ -136,6 +174,7 @@
         <select id="rateSel" aria-label="Velocidade"><option value="0.85">Lenta</option><option value="1">Normal</option><option value="1.2">Rápida</option></select>
       </span>
       <span class="voice" id="soundBox" hidden><button class="btn ghost" id="soundBtn" aria-pressed="false" title="Som ambiente e efeitos dos dados">🎧 Som</button><input type="range" id="vol" min="0" max="100" aria-label="Volume do som" hidden></span>
+ <button class="btn ghost" id="ipBtn" title="Gerar o prompt da cena para colar no Gemini">📋 Prompt de imagem</button>
  <button class="btn ghost" id="imgBtn" title="Ilustrar a última cena" hidden>🖼 Ilustrar</button>
       <button class="btn ghost" id="cineBtn" title="Modo cinema: tela cheia, um parágrafo por vez">🎬 Cinema</button>
       <button class="btn ghost" id="setBtn" title="Configurações da aventura" aria-label="Configurações da aventura">⚙</button>
@@ -185,6 +224,7 @@
       if (S.busy || ib.disabled) return; ib.disabled = true;
       try { await illustrate(S.cur, S.msgs, null, true); } finally { ib.disabled = false; }
     };
+    $('#ipBtn').onclick = openImagePrompt;
     setupSound();
     $('#ageBtn').onclick = () => openSettings(true);
     $('#ptabs').onclick = (e) => { const t = e.target.closest('.ptab'); if (t) { S.tab = t.dataset.t; renderPanel(); } };

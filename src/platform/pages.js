@@ -45,7 +45,7 @@
   const KEY = 'mi-conn';
   const PRESETS = {
     anthropic: { label: 'Claude (Anthropic)', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-5', quick: 'claude-haiku-5-5' },
-    gemini: { label: 'Gemini (Google)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', quick: 'gemini-2.5-flash-lite' },
+    gemini: { label: 'Gemini (Google)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', quick: 'gemini-3.5-flash-lite' },
     openrouter: { label: 'OpenRouter (vários modelos)', base: 'https://openrouter.ai/api/v1', model: '', quick: '' },
     openai: { label: 'Outra API compatível com OpenAI', base: 'https://api.openai.com/v1', model: '', quick: '' },
   };

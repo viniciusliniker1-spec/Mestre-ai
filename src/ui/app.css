@@ -219,3 +219,9 @@ body.cinema{overflow:hidden}
 #connDlg label{display:block;margin:10px 0 0;font-size:14px;color:var(--muted)}
 #connDlg label>input,#connDlg label>select{margin-top:4px}
 #connDlg h4{margin:18px 0 0}
+
+.ipbox{position:fixed;inset:0;z-index:30;background:rgba(5,7,10,.82);display:flex;align-items:center;justify-content:center;padding:16px}
+.ipcard{width:min(720px,100%);max-height:92vh;overflow:auto;background:var(--panel,#121821);border:1px solid var(--line);border-radius:14px;padding:16px}
+.ipcard h3{margin:0 0 8px}
+.ipcard textarea{width:100%;box-sizing:border-box;font-size:14px;line-height:1.45}
+.iprow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}

@@ -71,7 +71,64 @@
     return [...(msgs || [])].reverse().filter((m) => m.img && (m.imgChars || []).some((n) => want.has(norm(n)))).slice(0, max).map((m) => m.img);
   }
 
-  const api = { DEFAULTS, cueFrom, sensitive, decide, buildPrompt, refsFor };
+  /* ---------- Prompt de imagem para colar no Gemini (sem chave de API) ---------- */
+  const PROMPT_SYSTEM = `Você é DIRETOR DE ARTE de um RPG de texto. Escreve o PROMPT DE IMAGEM completo e detalhado de UMA cena, para o jogador colar no Gemini (gerador de imagens). Você nunca desenha: só descreve.
+O prompt vai em INGLÊS (o gerador entende melhor), em texto corrido e bem organizado, e precisa servir sozinho, sem contexto da história. Estrutura do campo "prompt":
+1) STYLE: um parágrafo de estilo fixo (técnica, paleta, iluminação, enquadramento 16:9). Se o estilo já foi fixado ("estilo fixo" abaixo), copie-o igual, palavra por palavra.
+2) SCENE: o que acontece agora: lugar, hora, clima, objetos, poses, ações, expressões, composição (onde cada personagem está no quadro, ângulo de câmera).
+3) CHARACTERS: uma ficha COMPLETA por personagem que aparece, com nome. Cada ficha descreve: sexo, idade aparente, altura e porte, formato do rosto, olhos (cor e formato), sobrancelhas, nariz, boca, cor e tom da pele, marcas e cicatrizes, cabelo (cor, comprimento, corte, penteado), pelos faciais, roupas peça por peça (cores, tecidos, estado), calçados, armas, joias e acessórios. Seja concreto e específico, nada vago como "bonito" ou "roupas simples".
+4) CONSISTENCY: uma frase final dizendo que cada personagem deve ter exatamente o rosto, o cabelo, as roupas e os traços descritos, sem mudar nada, e que as fichas valem para todas as imagens da série.
+5) NEGATIVES: sem texto, sem letras, sem legenda, sem marca d'água, sem dedos ou membros extras, sem nudez, sem conteúdo sexual.
+Fichas de aparência já fixadas ("fichas fixas" abaixo): copie fielmente os traços já fixados e só ACRESCENTE o que faltar. Nunca contradiga uma ficha fixa, a não ser que a história tenha mudado algo (ferimento, roupa nova): nesse caso descreva a mudança como detalhe da cena, sem apagar a ficha.
+Para personagens novos ou ainda vagos, INVENTE traços concretos e coerentes com a história e o gênero; eles ficarão fixados para as próximas imagens.
+Regras de conteúdo: nunca nudez, nem cena sexual ou erótica. Se a cena for íntima ou sexual, desenhe um momento não explícito (personagens vestidos, olhares, ambiente, clima) ou o lugar em que ela acontece. Todo personagem em cena romântica é adulto (18+); nunca descreva menores de forma sensual. Violência: sem sangue ou gore explícito.
+Responda SOMENTE com JSON: {"titulo":"3 a 6 palavras em português","estilo":"o parágrafo STYLE","prompt":"o prompt completo em inglês","fichas":{"Nome":"ficha física completa, em inglês, sem a ação da cena"}}`;
+
+  function buildPromptRequest(adv, msgs) {
+    const plain = (t) => (MI.tags ? MI.tags.plain(t) : String(t || ''));
+    const list = (msgs || []).filter((m) => m.type === 'narrator' || m.type === 'player' || m.type === 'action' || (m.type !== 'master' && m.type !== 'dice' && m.text)).slice(-6);
+    const recent = list.map((m) => (m.type === 'narrator' ? 'MESTRE: ' : 'JOGADOR: ') + clip(plain(m.text), 1400)).join('\n\n');
+    const st = (adv && adv.state) || {};
+    const ch = (adv && adv.character) || {};
+    const hero = `${ch.name || 'Jogador'} (protagonista${ch.age ? ', ' + ch.age + ' anos' : ''}): ${clip(ch.description, 400)}`;
+    const people = MI.state && MI.state.relevantCast ? MI.state.relevantCast(adv, msgs || [], 8) : Object.values((adv && adv.cast) || {}).slice(0, 8);
+    const cast = people.filter((c) => c.status !== 'morto' || true).map((c) => ({ name: c.name, gender: c.gender, ageBand: c.ageBand, status: c.status, look: c.look }));
+    const looks = (adv && adv.looks) || {};
+    return {
+      task: 'imageprompt', system: PROMPT_SYSTEM,
+      messages: [{ role: 'user', content: [
+        `Gênero da aventura: ${(adv && adv.genre) || 'fantasia'}.`,
+        `Lugar e momento: ${[st.location, st.time, st.weather].filter(Boolean).join(', ') || 'não informado'}.`,
+        `Protagonista: ${hero}`,
+        `Elenco conhecido (JSON): ${JSON.stringify(cast)}`,
+        `Estilo fixo: ${(adv && adv.imgStyle) || '(ainda não definido: crie um)'}`,
+        `Fichas fixas (JSON): ${JSON.stringify(looks)}`,
+        '',
+        `Últimas mensagens (a cena a ilustrar é a mais recente):\n${recent}`,
+        '',
+        'Escreva o prompt de imagem da cena atual. Responda SOMENTE com o JSON.',
+      ].join('\n') }],
+    };
+  }
+
+  // Lê a resposta: { titulo, estilo, prompt, fichas }. Devolve null se não veio prompt.
+  function parsePromptReply(x) {
+    const o = typeof x === 'string' ? (MI.prompt ? MI.prompt.extractJson(x) : null) : x;
+    if (!o || typeof o.prompt !== 'string' || o.prompt.trim().length < 40) return null;
+    const fichas = {};
+    if (o.fichas && typeof o.fichas === 'object') for (const [k, v] of Object.entries(o.fichas)) if (typeof v === 'string' && v.trim() && k.trim()) fichas[clip(k, 60)] = clip(v, 1200);
+    return { title: clip(o.titulo, 60), style: clip(o.estilo, 900), prompt: o.prompt.trim(), looks: fichas };
+  }
+
+  // Guarda as fichas novas sem apagar as antigas (a primeira descrição de cada personagem vale).
+  function mergeLooks(old, fresh) {
+    const out = { ...(old || {}) };
+    const have = new Set(Object.keys(out).map(norm));
+    for (const [k, v] of Object.entries(fresh || {})) if (!have.has(norm(k))) out[k] = v;
+    return out;
+  }
+
+  const api = { DEFAULTS, cueFrom, sensitive, decide, buildPrompt, refsFor, buildPromptRequest, parsePromptReply, mergeLooks };
   MI.images = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

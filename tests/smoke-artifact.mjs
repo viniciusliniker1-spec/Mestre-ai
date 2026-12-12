@@ -32,6 +32,7 @@ const fake = () => {
   const DIRECTOR = { cast: [{ name: 'Lumi', gender: 'f', ageBand: 'jovem adulta', look: 'cabelo vermelho', speech: 'fala baixo e ri no fim', want: 'achar o irmão', relation_delta: { afeto: 5 } }], state: { location: 'Taverna', time: 'noite', weather: 'chuva fina', ambience: 'chuva' } };
   const reply = (input) => {
     if (input.includes('DIRETOR DE CENA')) return JSON.stringify(DIRECTOR);
+    if (input.includes('DIRETOR DE ARTE')) return JSON.stringify({ titulo: 'Taverna na chuva', estilo: 'Cinematic digital painting, 16:9.', prompt: 'STYLE: Cinematic digital painting, 16:9. SCENE: rain on the tavern windows. CHARACTERS: Ana — tall woman, grey eyes, short black hair, brown leather coat. CONSISTENCY: keep every trait identical. NEGATIVES: no text.', fichas: { Ana: 'Tall woman, grey eyes, short black hair, brown leather coat' } });
     if (input.includes('Sugira 3 ideias')) return JSON.stringify({ ideas: ['Pergunto o nome dela', 'Examino a faca na mesa', 'Peço uma bebida'] });
     if (input.includes('Complete a ficha de um personagem')) return JSON.stringify({ description: 'Ana é alta, de olhar firme e passos silenciosos.', inventory: [{ name: 'Adaga', qty: 1 }, { name: 'Corda', qty: 2 }], hp: 12 });
     if (input.includes('Reescreva o resumo desta sessão')) return JSON.stringify({ summary: 'Situação: x. Relações: y. Pendências: z.', recap: 'Anteriormente, na taverna...' });
@@ -53,7 +54,7 @@ const fake = () => {
     }
     return { text, truncated: false };
   };
-  sample.json = async (input) => JSON.parse(reply(input));
+  sample.json = async (input) => { W.__calls.push(input); return JSON.parse(reply(input)); };
   const dictation = { start: async () => {}, stop: async () => {}, onPartial() {}, onFinal() {}, onState() {} };
   const tts = { speak: async (lines, o) => { W.__spoken = (W.__spoken || []).concat([{ lines, o }]); }, stop: async () => {}, onState() {}, setRate() {} };
   const downloads = { save: async ({ filename, data }) => { W.__saved.push({ filename, data }); return { status: 'saved' }; } };
@@ -83,6 +84,18 @@ try {
   const voices = await page.evaluate(() => [...new Set((window.__spoken || []).flatMap((x) => x.lines.map((l) => l.voice)))]);
   if (!(voices.includes('buttery') && voices.length >= 1)) throw new Error('vozes por personagem não chegaram ao tts: ' + voices);
   console.log('  ✓ narração com vozes diferentes por personagem:', voices.join(', '));
+  console.log('artefato: prompt de imagem');
+  await page.click('#ipBtn');
+  await page.waitForSelector('#ipBox textarea:not([hidden])');
+  const ip = await page.inputValue('#ipBox textarea');
+  if (!/CHARACTERS: Ana/.test(ip)) throw new Error('prompt de imagem não apareceu: ' + ip);
+  await page.click('#ipBox .iprow .btn.ghost'); // gerar de novo: manda as fichas já fixadas
+  await page.waitForTimeout(800);
+  const got = await page.evaluate(() => window.__calls.filter((c) => c.includes('DIRETOR DE ARTE')).map((c) => c.slice(c.indexOf('Estilo fixo'), c.indexOf('Estilo fixo') + 400)));
+  if (process.env.DBG) console.log(JSON.stringify(got));
+  if (!(got.length >= 2 && /grey eyes/.test(got[1]))) throw new Error('fichas fixas não voltaram no pedido seguinte');
+  await page.click('#ipBox .iprow .btn:last-child');
+  console.log('  ✓ prompt detalhado gerado e fichas dos personagens guardadas');
   console.log('artefato: backup real');
   await page.evaluate(() => { window.__calls.length = 0; });
   await realBackup(page, { lastRequestSize: () => page.evaluate(() => new TextEncoder().encode(window.__calls.at(-1)).length) });

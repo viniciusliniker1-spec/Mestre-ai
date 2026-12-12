@@ -439,3 +439,14 @@ test('imagens: só com personagens, aparência fixa, referências e sem cena sen
   assert.deepEqual(IMG.refsFor(msgs, ['Lumi']), ['b']);
   assert.deepEqual(IMG.refsFor(msgs, ['Zé']), []);
 });
+
+test('prompt de imagem: pedido leva fichas fixas e resposta é validada', () => {
+  const adv = { genre: 'Fantasia', state: { location: 'Taverna' }, character: { name: 'Adam', age: 19, description: 'loiro' }, cast: {}, looks: { Adam: 'blond, tall' }, imgStyle: 'Oil painting' };
+  const rq = IMG.buildPromptRequest(adv, [{ type: 'narrator', text: 'A chuva cai.' }, { type: 'master', text: 'fora' }]);
+  const txt = rq.messages[0].content;
+  assert.match(txt, /Fichas fixas/); assert.match(txt, /blond, tall/); assert.match(txt, /Oil painting/); assert.doesNotMatch(txt, /fora/);
+  assert.match(rq.system, /nunca nudez/i);
+  const ok = IMG.parsePromptReply(JSON.stringify({ titulo: 'x', estilo: 's', prompt: 'p'.repeat(60), fichas: { Lumi: 'red hair' } }));
+  assert.equal(ok.looks.Lumi, 'red hair'); assert.equal(IMG.parsePromptReply('{"prompt":"curto"}'), null);
+  assert.deepEqual(IMG.mergeLooks({ Adam: 'a' }, { adam: 'novo', Lumi: 'l' }), { Adam: 'a', Lumi: 'l' });   // a primeira ficha vale
+});
