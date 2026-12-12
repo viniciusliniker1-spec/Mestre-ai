@@ -2107,7 +2107,7 @@ Formato: {"cast":[{"name":"","gender":"f","ageBand":"","look":"","personality":"
       nodes.forEach((n) => n.remove()); S.msgs.length = base;
       if (o.restore) { S.msgs.push(o.restore); renderLog(); }
       if (rawText != null && e.code !== 'cancelled') { inp.value = rawText; autoGrow(); }
-      if (e.code !== 'cancelled') { $('#colx').append(el('div', 'msg err', TU.errorCopy(e.code))); scroll(true); }
+      if (e.code !== 'cancelled') { { const det = e.message && !/^(cancelado|sem texto)$/.test(e.message) ? '\nDetalhe: ' + String(e.message).slice(0, 300) : ''; const box = el('div', 'msg err', TU.errorCopy(e.code) + det); box.style.whiteSpace = 'pre-wrap'; $('#colx').append(box); } scroll(true); }
     }
     S.ctl = null; setBusy(false); paintTools(); if (S.cine) cineShow(0); else { const i2 = $('#inp'); i2 && i2.focus(); }
   }
